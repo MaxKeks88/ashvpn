@@ -244,7 +244,7 @@ class MainActivity :
             RemoteControlManager.restore()
 
             UpdateState.loadFromCache()
-            if (Settings.checkUpdateEnabled) {
+            if (false) { // апдейты через GitHub отключены в AshVPN
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val updateInfo = Vendor.checkUpdateAsync()
@@ -629,7 +629,7 @@ class MainActivity :
         }
 
         // Handle update check prompt dialog (shown only once on first launch)
-        var showUpdateCheckPrompt by remember { mutableStateOf(!Settings.updateCheckPrompted) }
+        var showUpdateCheckPrompt by remember { mutableStateOf(false) }
         if (showUpdateCheckPrompt) {
             AlertDialog(
                 onDismissRequest = {

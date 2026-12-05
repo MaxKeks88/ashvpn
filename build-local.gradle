@@ -1,0 +1,11 @@
+// Выносит build-каталоги Gradle из Google Drive.
+// Путь можно переопределить переменной окружения ASHVPN_BUILD_DIR.
+allprojects {
+    def base = System.getenv("ASHVPN_BUILD_DIR")
+    if (!base) {
+        base = System.getProperty("java.io.tmpdir") + "/ashvpn-build"
+    }
+    layout.buildDirectory.set(
+        new File(base + "/" + (project.path == ':' ? 'root' : project.path.substring(1).replace(':', '-')))
+    )
+}

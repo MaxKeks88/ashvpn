@@ -72,12 +72,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.nekohasekai.sfa"
+        applicationId = "com.ashvpn.app"
         minSdk = 24
         targetSdk = 37
         versionCode = getVersionProps("VERSION_CODE").toInt()
         versionName = getVersionProps("VERSION_NAME")
-        base.archivesName.set("SFA-${versionName}")
+        base.archivesName.set("AshVPN-${versionName}")
+        buildConfigField("String", "SUB_BASE", "\"https://2-56-125-91.sslip.io:8443\"")
     }
 
     signingConfigs {
