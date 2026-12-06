@@ -1,32 +1,53 @@
-# SFA
+# AshVPN
 
-Experimental Android client for sing-box, the universal proxy platform.
+Android-клиент для собственного VPN-сервиса на форке **SFA / sing-box**.
+Простой главный экран: одна кнопка подключения, статус и переключатель
+«В России / За границей». Остальное — в настройках.
 
-## Documentation
+![Главный экран](screenshots/home.png)
 
-https://sing-box.sagernet.org/installation/clients/sfa/
+## Возможности
 
-## License
+- Подключение одним нажатием, понятный статус: отключено / подключается / подключено.
+- Режим **«В России»** — российские сайты идут напрямую, остальное через туннель.
+- Режим **«За границей»** — весь трафик через сервер, иностранный exit-IP.
+- Транспорт **VLESS + WebSocket + TLS** через Caddy на 8443: выглядит как обычный
+  HTTPS к домену и работает на мобильных сетях, где REALITY блокируется.
+- Проверка обновлений через GitHub Releases.
+- Тёмная изумрудная тема, анимированная кнопка, настройки в том же стиле.
 
+## Режимы
+
+| Режим | Что идёт напрямую | Что через VPN |
+|---|---|---|
+| **В России** | российские домены/IP, LAN, торренты | всё остальное |
+| **За границей** | только LAN и торренты | весь интернет |
+
+Переключатель меняет только маршрутизацию; сервер, ключи и подписка те же.
+В режиме «В России» банки и госуслуги видят российский IP, а заблокированные
+сервисы идут через сервер в Варшаве.
+
+## Установка
+
+Готовые APK — в разделе **Releases** этого репозитория.
+
+## Сборка
+
+Требуется JDK 17, Android SDK 37.1, build-tools 37.0.0, NDK 28.0.13004108.
+
+```powershell
+cd app/sfa
+powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 ```
-Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+Ядра `libbox.aar` и `libbox-legacy.aar` лежат в `app/libs/` (в Git не коммитятся,
+приложены к релизу).
 
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
+## Статус
 
-You should have received a copy of the GNU General Public License
-along with this program. If not, see <http://www.gnu.org/licenses/>.
+Репозиторий пока **приватный**: тестируем обновление и сборку. После проверки
+будет публичный релиз. Документация по серверу и эксплуатации хранится отдельно.
 
-In addition, no derivative work may use the name or imply association
-with this application without prior consent.
-```
+## Лицензия
 
-Under the license, that forks of the app are not allowed to be listed on F-Droid or other app stores
-under the original name.
+GPL-3.0 — наследие SFA и sing-box. Исходники доступны в этом репозитории.
