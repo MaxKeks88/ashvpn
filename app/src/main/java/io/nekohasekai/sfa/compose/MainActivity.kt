@@ -824,6 +824,7 @@ class MainActivity :
         val isConnectionsRoute = currentRootRoute == Screen.Connections.route
         val isGroupsRoute = currentRootRoute == Screen.Groups.route
         val isLogRoute = currentRootRoute == Screen.Log.route
+        val isHomeRoute = currentRootRoute == Screen.Dashboard.route
 
         val isSubScreen = isSettingsSubScreen || isToolsSubScreen || isConnectionsDetail || isProfileRoute
         // Get LogViewModel instance if we're on the Log screen
@@ -923,15 +924,6 @@ class MainActivity :
         val railScreens =
             buildList {
                 add(Screen.Dashboard)
-                if (showGroupsInNav) {
-                    add(Screen.Groups)
-                }
-                if (connectionsAvailable) {
-                    add(Screen.Connections)
-                }
-                add(Screen.Log)
-                add(Screen.Tools)
-                add(Screen.Settings)
             }
 
         val allowedRoutes =
@@ -1043,7 +1035,7 @@ class MainActivity :
                     if (!useNavigationRail) {
                         if (isRemote) {
                             RemoteStatusBar(
-                                visible = !isSubScreen,
+                                visible = !isSubScreen && !isHomeRoute,
                                 serverName = remoteServer?.displayName ?: "",
                                 isConnected = remoteConnected,
                                 startTime = remoteStartedAt,
@@ -1057,7 +1049,7 @@ class MainActivity :
                             )
                         } else {
                             ServiceStatusBar(
-                                visible = showStatusBar && !isSubScreen,
+                                visible = showStatusBar && !isSubScreen && !isHomeRoute,
                                 serviceStatus = currentServiceStatus,
                                 startTime = dashboardUiState.serviceStartTime,
                                 groupsCount = dashboardUiState.groupsCount,
@@ -1071,7 +1063,7 @@ class MainActivity :
                         }
                     }
 
-                    val showPadFab = useNavigationRail && !isSubScreen && (showStartFab || showStatusBar)
+                    val showPadFab = useNavigationRail && !isSubScreen && !isHomeRoute && (showStartFab || showStatusBar)
                     if (useNavigationRail) {
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showPadFab,
@@ -1190,6 +1182,7 @@ class MainActivity :
                         // Start FAB (shown when service is stopped and a profile is selected)
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !isRemote &&
+                                !isHomeRoute &&
                                 currentServiceStatus == Status.Stopped &&
                                 dashboardUiState.selectedProfileId != -1L &&
                                 !isSubScreen,
@@ -1232,7 +1225,7 @@ class MainActivity :
         }
 
         CompositionLocalProvider(LocalTopBarController provides topBarController) {
-            if (useNavigationRail) {
+            if (useNavigationRail && !isHomeRoute) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Surface(tonalElevation = 1.dp) {
                         NavigationRail(
@@ -1295,7 +1288,7 @@ class MainActivity :
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                     topBar = topBarContent,
                     bottomBar = {
-                        if (!isSubScreen) {
+                        if (!isSubScreen && bottomNavigationScreens.isNotEmpty()) {
                             val hasUpdate by UpdateState.hasUpdate
                             NavigationBar {
                                 bottomNavigationScreens.forEach { screen ->

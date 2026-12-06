@@ -13,3 +13,8 @@ local.properties
 /service-account-credentials.json
 /CLAUDE.md
 /.claude/
+
+# Секреты и локальная подпись
+*.keystore
+keystore.properties
+/.keys/

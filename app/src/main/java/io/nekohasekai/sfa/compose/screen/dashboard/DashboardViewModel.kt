@@ -313,6 +313,42 @@ class DashboardViewModel :
         sendGlobalEvent(UiEvent.EditProfile(profile.id))
     }
 
+    /**
+     * Тихо обновляет устаревшие Remote-профили при запуске приложения.
+     * Нужен, чтобы изменения на сервере (например, новые URL правил)
+     * подхватывались без ожидания 12-часового автообновления.
+     */
+    fun refreshStaleProfiles(maxAgeMs: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            var selectedChanged = false
+            runCatching {
+                val profiles = ProfileManager.list()
+                for (profile in profiles) {
+                    if (profile.typed.type != TypedProfile.Type.Remote) continue
+                    val lastUpdated = profile.typed.lastUpdated.time
+                    if (now - lastUpdated < maxAgeMs) continue
+
+                    val content = HTTPClient().use { it.getString(profile.typed.remoteURL) }
+                    Libbox.checkConfig(content)
+                    val file = File(profile.typed.path)
+                    if (!file.exists() || file.readText() != content) {
+                        file.writeText(content)
+                        if (profile.id == Settings.selectedProfile) {
+                            selectedChanged = true
+                        }
+                    }
+                    profile.typed.lastUpdated = Date()
+                    ProfileManager.update(profile)
+                }
+            }
+            if (selectedChanged) {
+                runCatching { applySelectedProfile() }
+            }
+            loadProfiles()
+        }
+    }
+
     fun deleteProfile(profile: Profile) {
         viewModelScope.launch(Dispatchers.IO) {
             try {

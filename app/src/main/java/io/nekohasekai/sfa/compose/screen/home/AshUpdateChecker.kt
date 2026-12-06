@@ -1,0 +1,51 @@
+package io.nekohasekai.sfa.compose.screen.home
+
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.sfa.BuildConfig
+import io.nekohasekai.sfa.utils.HTTPClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+data class AshUpdate(
+    val version: String,
+    val releaseUrl: String,
+    val releaseNotes: String?,
+)
+
+/**
+ * Проверяет последний релиз в нашем GitHub-репозитории.
+ * Если репозитория или релиза ещё нет — просто возвращает null.
+ */
+object AshUpdateChecker {
+    private const val REPOSITORY = "MaxKeks88/ashvpn"
+    private const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPOSITORY/releases/latest"
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun check(): AshUpdate? = withContext(Dispatchers.IO) {
+        runCatching {
+            val content = HTTPClient().use { client -> client.getString(LATEST_RELEASE_URL) }
+            val release = json.decodeFromString<GitHubRelease>(content)
+            val version = release.tagName.removePrefix("v").trim()
+            if (version.isEmpty()) return@runCatching null
+            if (!Libbox.compareSemver(version, BuildConfig.VERSION_NAME)) return@runCatching null
+            AshUpdate(
+                version = version,
+                releaseUrl = release.htmlUrl,
+                releaseNotes = release.body,
+            )
+        }.getOrNull()
+    }
+
+    @Serializable
+    private data class GitHubRelease(
+        @SerialName("tag_name") val tagName: String = "",
+        @SerialName("html_url") val htmlUrl: String = "",
+        val body: String? = null,
+        val draft: Boolean = false,
+        val prerelease: Boolean = false,
+    )
+}
