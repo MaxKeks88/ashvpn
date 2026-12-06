@@ -5,6 +5,7 @@ import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.utils.HTTPClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -25,20 +26,26 @@ object AshUpdateChecker {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun check(): AshUpdate? = withContext(Dispatchers.IO) {
-        runCatching {
-            val content = HTTPClient().use { client -> client.getString(LATEST_RELEASE_URL) }
-            val release = json.decodeFromString<GitHubRelease>(content)
-            val version = release.tagName.removePrefix("v").trim()
-            if (version.isEmpty()) return@runCatching null
-            if (!Libbox.compareSemver(version, BuildConfig.VERSION_NAME)) return@runCatching null
-            AshUpdate(
-                version = version,
-                releaseUrl = release.htmlUrl,
-                releaseNotes = release.body,
-            )
-        }.getOrNull()
+    suspend fun check(): Result<AshUpdate?> = withContext(Dispatchers.IO) {
+        withTimeoutOrNull(12_000) {
+            runCatching { fetchLatest() }
+        } ?: Result.failure(UpdateTimeoutException())
     }
+
+    private fun fetchLatest(): AshUpdate? {
+        val content = HTTPClient().use { client -> client.getString(LATEST_RELEASE_URL) }
+        val release = json.decodeFromString<GitHubRelease>(content)
+        val version = release.tagName.removePrefix("v").trim()
+        if (version.isEmpty()) return null
+        if (!Libbox.compareSemver(version, BuildConfig.VERSION_NAME)) return null
+        return AshUpdate(
+            version = version,
+            releaseUrl = release.htmlUrl,
+            releaseNotes = release.body,
+        )
+    }
+
+    private class UpdateTimeoutException : Exception("update check timed out")
 
     @Serializable
     private data class GitHubRelease(

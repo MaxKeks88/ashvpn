@@ -138,7 +138,7 @@ fun HomeScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        update = AshUpdateChecker.check()
+        update = AshUpdateChecker.check().getOrNull()
     }
 
     LaunchedEffect(Unit) {
@@ -150,17 +150,16 @@ fun HomeScreen(
             checkingUpdate = true
             scope.launch {
                 val result = AshUpdateChecker.check()
-                update = result
+                val available = result.getOrNull()
+                update = available
                 checkingUpdate = false
-                Toast.makeText(
-                    context,
-                    if (result != null) {
-                        "Доступна версия ${result.version}"
-                    } else {
-                        "У вас последняя версия"
-                    },
-                    Toast.LENGTH_SHORT,
-                ).show()
+                val message =
+                    when {
+                        result.isFailure -> "Не удалось проверить обновления"
+                        available != null -> "Доступна версия ${available.version}"
+                        else -> "У вас последняя версия"
+                    }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
     }
