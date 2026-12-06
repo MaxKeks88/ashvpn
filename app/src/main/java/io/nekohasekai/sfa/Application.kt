@@ -65,6 +65,11 @@ class Application : Application() {
         @Suppress("OPT_IN_USAGE")
         GlobalScope.launch(Dispatchers.IO) {
             Settings.dataStore.initialize()
+            if (!Settings.notificationDefaultsMigrated) {
+                // 1.16.7: уведомления по умолчанию выключены для всех установок.
+                Settings.notificationsEnabled = false
+                Settings.notificationDefaultsMigrated = true
+            }
             HookStatusClient.register(this@Application)
             PrivilegeSettingsClient.register(this@Application)
             runCatching {

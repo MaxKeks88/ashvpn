@@ -156,6 +156,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+const val EXTRA_START_VPN = "ashvpn.start_vpn"
+
 class MainActivity :
     AppCompatActivity(),
     ServiceConnection.Callback {
@@ -175,6 +177,7 @@ class MainActivity :
     private var newProfileArgs by mutableStateOf(NewProfileArgs())
     private var parseImportLocalProfileJob: Job? = null
     private var pendingIntentErrorMessage by mutableStateOf<String?>(null)
+    private var pendingStartVpn by mutableStateOf(false)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
@@ -274,6 +277,9 @@ class MainActivity :
         if (intent == null) {
             return
         }
+        if (intent.getBooleanExtra(EXTRA_START_VPN, false)) {
+            pendingStartVpn = true
+        }
         if (intent.categories?.contains("de.robv.android.xposed.category.MODULE_SETTINGS") == true) {
             pendingNavigationRoute.value = "settings/privilege"
         }
@@ -333,14 +339,13 @@ class MainActivity :
     fun startService() {
         lifecycleScope.launch {
             Settings.dataStore.initialize()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ServiceNotification.checkPermission()) {
+            if (Settings.notificationsEnabled &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !ServiceNotification.checkPermission()
+            ) {
                 if (!notificationPermissionRequested) {
                     notificationPermissionRequested = true
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    return@launch
-                }
-                if (Settings.dynamicNotification) {
-                    onServiceAlert(Alert.RequestNotificationPermission, null)
                     return@launch
                 }
             }
@@ -994,6 +999,15 @@ class MainActivity :
 
                     is UiEvent.ApplyServiceChange -> enqueueApplyServiceChange(event.mode)
                 }
+            }
+        }
+
+        // Плитка в шторке без разрешения VPN открывает приложение с этим флагом:
+        // сразу запрашиваем согласие и запускаем подключение.
+        LaunchedEffect(pendingStartVpn) {
+            if (pendingStartVpn) {
+                pendingStartVpn = false
+                startService()
             }
         }
 

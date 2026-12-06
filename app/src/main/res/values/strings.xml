@@ -68,6 +68,8 @@
     <string name="status_starting">Starting</string>
     <string name="status_stopping">Stopping</string>
     <string name="status_started">Started</string>
+    <string name="notification_connecting">Connecting…</string>
+    <string name="notification_connected">Connected</string>
 
     <!-- Dashboard -->
     <string name="dashboard_items">Dashboard Items</string>

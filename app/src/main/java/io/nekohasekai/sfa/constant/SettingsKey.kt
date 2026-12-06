@@ -14,6 +14,8 @@ object SettingsKey {
     const val SILENT_INSTALL_METHOD = "silent_install_method"
     const val AUTO_UPDATE_ENABLED = "auto_update_enabled"
     const val DYNAMIC_NOTIFICATION = "dynamic_notification"
+    const val NOTIFICATIONS_ENABLED = "notifications_enabled"
+    const val NOTIFICATION_DEFAULTS_MIGRATED = "notification_defaults_migrated"
     const val DISABLE_DEPRECATED_WARNINGS = "disable_deprecated_warnings"
 
     const val AUTO_REDIRECT = "auto_redirect"

@@ -32,7 +32,7 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
     CommandClient.Handler {
     companion object {
         private const val notificationId = 1
-        private const val notificationChannel = "service"
+        const val NOTIFICATION_CHANNEL_ID = "service"
         val flags =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
 
@@ -42,17 +42,27 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
             }
             return Application.notification.areNotificationsEnabled()
         }
+
+        fun checkChannelEnabled(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                return true
+            }
+            val channel = Application.notification.getNotificationChannel(NOTIFICATION_CHANNEL_ID)
+            return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+        }
     }
 
     @OptIn(DelicateCoroutinesApi::class)
     private val commandClient =
         CommandClient(GlobalScope, CommandClient.ConnectionType.Status, this, localOnly = true)
     private var receiverRegistered = false
+    private var profileName = ""
 
     private val notificationBuilder by lazy {
-        NotificationCompat.Builder(service, notificationChannel).setShowWhen(false).setOngoing(true)
-            .setContentTitle("sing-box").setOnlyAlertOnce(true)
-            .setSmallIcon(R.drawable.ic_menu)
+        NotificationCompat.Builder(service, NOTIFICATION_CHANNEL_ID).setShowWhen(false)
+            .setOngoing(true)
+            .setContentTitle("AshVPN").setOnlyAlertOnce(true)
+            .setSmallIcon(R.drawable.ic_qs_shield)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(
                 PendingIntent.getActivity(
@@ -82,33 +92,51 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
     }
 
     fun show(lastProfileName: String, @StringRes contentTextId: Int) {
+        if (lastProfileName.isNotBlank()) {
+            profileName = lastProfileName
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Application.notification.createNotificationChannel(
                 NotificationChannel(
-                    notificationChannel,
-                    "Service Notifications",
+                    NOTIFICATION_CHANNEL_ID,
+                    "Состояние VPN",
                     NotificationManager.IMPORTANCE_LOW,
-                ),
+                ).apply {
+                    description = "Уведомление о работе VPN"
+                    setShowBadge(false)
+                },
             )
+        }
+        val enabled = Settings.notificationsEnabled
+        val textId = when (contentTextId) {
+            R.string.status_starting -> R.string.notification_connecting
+            else -> R.string.notification_connected
         }
         service.startForeground(
             notificationId,
             notificationBuilder
-                .setContentTitle(lastProfileName.takeIf { it.isNotBlank() } ?: "sing-box")
-                .setContentText(service.getString(contentTextId)).build(),
+                .setContentTitle("AshVPN")
+                .setSubText(if (enabled) profileName.takeIf { it.isNotBlank() } else null)
+                .setContentText(service.getString(textId))
+                .build(),
         )
     }
 
     suspend fun start() {
-        if (Settings.dynamicNotification && checkPermission()) {
+        if (Settings.notificationsEnabled && Settings.dynamicNotification && checkPermission()) {
             commandClient.connect()
             withContext(Dispatchers.Main) {
                 registerReceiver()
             }
+        } else {
+            commandClient.disconnect()
         }
     }
 
     private fun registerReceiver() {
+        if (receiverRegistered) {
+            return
+        }
         service.registerReceiver(
             this,
             IntentFilter().apply {
@@ -120,11 +148,18 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
     }
 
     override fun updateStatus(status: StatusMessage) {
+        if (!Settings.notificationsEnabled || !Settings.dynamicNotification) {
+            return
+        }
         val content =
             Libbox.formatBytes(status.uplink) + "/s ↑\t" + Libbox.formatBytes(status.downlink) + "/s ↓"
         Application.notificationManager.notify(
             notificationId,
-            notificationBuilder.setContentText(content).build(),
+            notificationBuilder
+                .setContentTitle("AshVPN")
+                .setSubText(profileName.takeIf { it.isNotBlank() })
+                .setContentText(content)
+                .build(),
         )
     }
 

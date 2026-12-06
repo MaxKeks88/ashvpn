@@ -102,6 +102,13 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                         stopService()
                     }
 
+                    Action.SERVICE_REFRESH -> {
+                        if (status.value == Status.Started) {
+                            notification.show(lastProfileName, R.string.status_started)
+                            GlobalScope.launch { notification.start() }
+                        }
+                    }
+
                     PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             serviceUpdateIdleMode()
@@ -364,6 +371,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 receiver,
                 IntentFilter().apply {
                     addAction(Action.SERVICE_CLOSE)
+                    addAction(Action.SERVICE_REFRESH)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
                     }

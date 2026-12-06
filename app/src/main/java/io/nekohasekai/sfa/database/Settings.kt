@@ -68,6 +68,10 @@ object Settings {
     var fdroidCustomMirrors by dataStore.stringSet(SettingsKey.FDROID_CUSTOM_MIRRORS) { emptySet() }
     var autoUpdateEnabled by dataStore.boolean(SettingsKey.AUTO_UPDATE_ENABLED) { false }
     var dynamicNotification by dataStore.boolean(SettingsKey.DYNAMIC_NOTIFICATION) { true }
+    var notificationsEnabled by dataStore.boolean(SettingsKey.NOTIFICATIONS_ENABLED) { false }
+    var notificationDefaultsMigrated by dataStore.boolean(
+        SettingsKey.NOTIFICATION_DEFAULTS_MIGRATED,
+    ) { false }
     var disableDeprecatedWarnings by dataStore.boolean(SettingsKey.DISABLE_DEPRECATED_WARNINGS) { false }
 
     const val PER_APP_PROXY_DISABLED = 0
