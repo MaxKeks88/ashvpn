@@ -19,19 +19,43 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme =
+private val AshDarkColorScheme =
     darkColorScheme(
-        primary = SingBoxPrimary,
-        secondary = SingBoxPrimaryLight,
-        tertiary = LogBlue,
+        primary = Color(0xFF35E0C0),
+        onPrimary = Color(0xFF04120F),
+        primaryContainer = Color(0xFF0E3B32),
+        onPrimaryContainer = Color(0xFFD8FFF6),
+        secondary = Color(0xFFE9C46A),
+        onSecondary = Color(0xFF1A1405),
+        secondaryContainer = Color(0xFF2A2410),
+        onSecondaryContainer = Color(0xFFF5E3B5),
+        tertiary = Color(0xFF5CD9FF),
+        onTertiary = Color(0xFF00202A),
+        background = Color(0xFF031C18),
+        onBackground = Color(0xFFE8FFF8),
+        surface = Color(0xFF051F1A),
+        onSurface = Color(0xFFE8FFF8),
+        surfaceVariant = Color(0xFF0A2E26),
+        onSurfaceVariant = Color(0xFF9FC4B8),
+        surfaceContainer = Color(0xFF0A2A23),
+        surfaceContainerHigh = Color(0xFF0D332B),
+        surfaceContainerHighest = Color(0xFF103B32),
+        surfaceContainerLow = Color(0xFF08251F),
+        surfaceContainerLowest = Color(0xFF041713),
+        outline = Color(0xFF2E6B5B),
+        outlineVariant = Color(0xFF1D4A3F),
+        error = Color(0xFFFF7A86),
+        onError = Color(0xFF2A0006),
+        errorContainer = Color(0xFF4A121A),
+        onErrorContainer = Color(0xFFFFD9DD),
+        inverseSurface = Color(0xFFD8FFF6),
+        inverseOnSurface = Color(0xFF031C18),
+        inversePrimary = Color(0xFF006B58),
     )
 
-private val LightColorScheme =
-    lightColorScheme(
-        primary = SingBoxPrimary,
-        secondary = SingBoxPrimaryDark,
-        tertiary = LogBlue,
-    )
+private val DarkColorScheme = AshDarkColorScheme
+
+private val LightColorScheme = AshDarkColorScheme
 
 @Immutable
 data class StatusColors(
@@ -61,21 +85,12 @@ val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }
 
 @Composable
 fun Theme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = true,
+    // Оставлено для совместимости; брендовая тема всегда тёмная.
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme =
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= 31 -> {
-                val context = LocalContext.current
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-
-            darkTheme -> DarkColorScheme
-            else -> LightColorScheme
-        }
+    val colorScheme = AshDarkColorScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {

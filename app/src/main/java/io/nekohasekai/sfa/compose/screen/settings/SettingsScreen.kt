@@ -1,5 +1,6 @@
 package io.nekohasekai.sfa.compose.screen.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,6 +72,12 @@ fun SettingsScreen(navController: NavController) {
                     )
                 }
             },
+            colors =
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = Color(0xFF031C18),
+                titleContentColor = Color(0xFFE8FFF8),
+                navigationIconContentColor = Color(0xFF35E0C0),
+            ),
         )
     }
 
@@ -88,7 +97,11 @@ fun SettingsScreen(navController: NavController) {
         modifier =
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF031C18), Color(0xFF062B24), Color(0xFF020D0B)),
+                ),
+            )
             .verticalScroll(rememberScrollState())
             .padding(
                 top = scaffoldPadding.calculateTopPadding() + 8.dp,
@@ -103,8 +116,10 @@ fun SettingsScreen(navController: NavController) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                containerColor = Color(0xFF0A2A23).copy(alpha = 0.92f),
             ),
+            border = BorderStroke(1.dp, Color(0xFF1D5A4C).copy(alpha = 0.7f)),
+            shape = RoundedCornerShape(18.dp),
         ) {
             Column {
                 ListItem(
@@ -128,7 +143,7 @@ fun SettingsScreen(navController: NavController) {
                     },
                     modifier =
                     Modifier
-                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                         .clickable { navController.navigate("settings/app") },
                     colors =
                     ListItemDefaults.colors(
@@ -249,7 +264,7 @@ fun SettingsScreen(navController: NavController) {
                     },
                     modifier =
                     Modifier
-                        .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                        .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
                         .clickable { navController.navigate("settings/privilege") },
                     colors =
                     ListItemDefaults.colors(
@@ -263,7 +278,7 @@ fun SettingsScreen(navController: NavController) {
         Text(
             text = stringResource(R.string.about),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = Color(0xFFE9C46A),
             modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
         )
 
@@ -274,8 +289,10 @@ fun SettingsScreen(navController: NavController) {
                 .padding(horizontal = 16.dp),
             colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                containerColor = Color(0xFF0A2A23).copy(alpha = 0.92f),
             ),
+            border = BorderStroke(1.dp, Color(0xFF1D5A4C).copy(alpha = 0.7f)),
+            shape = RoundedCornerShape(18.dp),
         ) {
             Column {
                 ListItem(
@@ -301,7 +318,7 @@ fun SettingsScreen(navController: NavController) {
                     },
                     modifier =
                     Modifier
-                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                         .clickable {
                             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
                             intent.data = android.net.Uri.parse("https://sing-box.sagernet.org/")
@@ -371,7 +388,7 @@ fun SettingsScreen(navController: NavController) {
                     },
                     modifier =
                     Modifier
-                        .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                        .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
                         .clickable {
                             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
                             intent.data = android.net.Uri.parse("https://sekai.icu/sponsors/")

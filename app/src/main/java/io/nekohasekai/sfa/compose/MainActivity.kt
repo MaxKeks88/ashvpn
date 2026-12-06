@@ -825,6 +825,7 @@ class MainActivity :
         val isGroupsRoute = currentRootRoute == Screen.Groups.route
         val isLogRoute = currentRootRoute == Screen.Log.route
         val isHomeRoute = currentRootRoute == Screen.Dashboard.route
+        val isSettingsRoute = currentRootRoute == Screen.Settings.route
 
         val isSubScreen = isSettingsSubScreen || isToolsSubScreen || isConnectionsDetail || isProfileRoute
         // Get LogViewModel instance if we're on the Log screen
@@ -1063,7 +1064,7 @@ class MainActivity :
                         }
                     }
 
-                    val showPadFab = useNavigationRail && !isSubScreen && !isHomeRoute && (showStartFab || showStatusBar)
+                    val showPadFab = useNavigationRail && !isSubScreen && !isHomeRoute && !isSettingsRoute && (showStartFab || showStatusBar)
                     if (useNavigationRail) {
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showPadFab,
@@ -1183,6 +1184,7 @@ class MainActivity :
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !isRemote &&
                                 !isHomeRoute &&
+                                !isSettingsRoute &&
                                 currentServiceStatus == Status.Stopped &&
                                 dashboardUiState.selectedProfileId != -1L &&
                                 !isSubScreen,
