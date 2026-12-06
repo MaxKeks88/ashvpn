@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -224,13 +225,6 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "AshVPN",
-                    color = Gold.copy(alpha = 0.9f),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp,
-                )
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onOpenSettings) {
                     Icon(
@@ -506,7 +500,11 @@ private fun Emblem(
         modifier =
         Modifier
             .size(size)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val base = min(this.size.width, this.size.height) / 2f
@@ -625,20 +623,20 @@ private fun Emblem(
             )
         }
 
-        // Core halo
+        // Core halo — state color spills outside the button, 2x larger
+        val coreRadius = base * 0.4f
         drawCircle(
             brush =
             Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = 0.6f), glow.copy(alpha = 0.12f), Color.Transparent),
+                colors = listOf(glow.copy(alpha = 0.5f), glow.copy(alpha = 0.2f), Color.Transparent),
                 center = center,
-                radius = base * 0.5f,
+                radius = coreRadius * 1.8f,
             ),
-            radius = base * 0.5f,
+            radius = coreRadius * 1.8f,
             center = center,
         )
 
-        // Core disc
-        val coreRadius = base * 0.4f
+        // Core base
         drawCircle(
             brush =
             Brush.radialGradient(
@@ -649,6 +647,22 @@ private fun Emblem(
             radius = coreRadius,
             center = center,
         )
+
+        // State sphere — fills the whole button so on/off is clearly visible
+        drawCircle(
+            brush =
+            Brush.radialGradient(
+                0f to glow.copy(alpha = 0.95f),
+                0.55f to glow.copy(alpha = 0.55f),
+                1f to glow.copy(alpha = 0.16f),
+                center = Offset(center.x, center.y - coreRadius * 0.2f),
+                radius = coreRadius * 1.05f,
+            ),
+            radius = coreRadius,
+            center = center,
+        )
+
+        // Gold border
         drawCircle(
             brush =
             Brush.sweepGradient(
@@ -657,18 +671,6 @@ private fun Emblem(
             radius = coreRadius,
             center = center,
             style = Stroke(width = 2.5.dp.toPx()),
-        )
-
-        // Inner state glow
-        drawCircle(
-            brush =
-            Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = 0.55f), glow.copy(alpha = 0.14f), Color.Transparent),
-                center = center,
-                radius = coreRadius * 0.95f,
-            ),
-            radius = coreRadius * 0.95f,
-            center = center,
         )
 
         // Orbits around the core
