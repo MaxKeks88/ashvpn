@@ -79,6 +79,7 @@ android {
         versionName = getVersionProps("VERSION_NAME")
         base.archivesName.set("AshVPN-${versionName}")
         buildConfigField("String", "SUB_BASE", "\"https://2-56-125-91.sslip.io:8443\"")
+        buildConfigField("String", "GITHUB_TOKEN", "\"${getProps("GITHUB_TOKEN")}\"")
     }
 
     signingConfigs {

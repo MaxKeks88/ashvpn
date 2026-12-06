@@ -2,6 +2,7 @@ package io.nekohasekai.sfa.compose.screen.home
 
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.BuildConfig
+import io.nekohasekai.sfa.ktx.unwrap
 import io.nekohasekai.sfa.utils.HTTPClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +34,20 @@ object AshUpdateChecker {
     }
 
     private fun fetchLatest(): AshUpdate? {
-        val content = HTTPClient().use { client -> client.getString(LATEST_RELEASE_URL) }
+        val client = Libbox.newHTTPClient().apply { modernTLS() }
+        val content =
+            try {
+                val request = client.newRequest()
+                request.setURL(LATEST_RELEASE_URL)
+                request.setHeader("Accept", "application/vnd.github+json")
+                request.setUserAgent(HTTPClient.userAgent)
+                if (BuildConfig.GITHUB_TOKEN.isNotBlank()) {
+                    request.setHeader("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+                }
+                request.execute().content.unwrap
+            } finally {
+                client.close()
+            }
         val release = json.decodeFromString<GitHubRelease>(content)
         val version = release.tagName.removePrefix("v").trim()
         if (version.isEmpty()) return null
