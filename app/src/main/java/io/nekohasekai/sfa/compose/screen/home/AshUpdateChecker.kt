@@ -1,5 +1,6 @@
 package io.nekohasekai.sfa.compose.screen.home
 
+import android.os.Build
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.ktx.unwrap
@@ -15,6 +16,8 @@ data class AshUpdate(
     val version: String,
     val releaseUrl: String,
     val releaseNotes: String?,
+    val downloadUrl: String?,
+    val assetName: String?,
 )
 
 /**
@@ -52,11 +55,23 @@ object AshUpdateChecker {
         val version = release.tagName.removePrefix("v").trim()
         if (version.isEmpty()) return null
         if (!Libbox.compareSemver(version, BuildConfig.VERSION_NAME)) return null
+        val asset = selectApk(release.assets)
         return AshUpdate(
             version = version,
             releaseUrl = release.htmlUrl,
             releaseNotes = release.body,
+            downloadUrl = asset?.apiUrl?.takeIf { it.isNotBlank() } ?: asset?.browserDownloadUrl,
+            assetName = asset?.name,
         )
+    }
+
+    private fun selectApk(assets: List<GitHubAsset>): GitHubAsset? {
+        val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+        if (apks.isEmpty()) return null
+        val abis = Build.SUPPORTED_ABIS
+        return apks.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+            ?: apks.firstOrNull { asset -> abis.any { asset.name.contains(it, ignoreCase = true) } }
+            ?: apks.firstOrNull()
     }
 
     private class UpdateTimeoutException : Exception("update check timed out")
@@ -68,5 +83,14 @@ object AshUpdateChecker {
         val body: String? = null,
         val draft: Boolean = false,
         val prerelease: Boolean = false,
+        val assets: List<GitHubAsset> = emptyList(),
+    )
+
+    @Serializable
+    private data class GitHubAsset(
+        val name: String = "",
+        @SerialName("url") val apiUrl: String = "",
+        @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+        val size: Long = 0,
     )
 }

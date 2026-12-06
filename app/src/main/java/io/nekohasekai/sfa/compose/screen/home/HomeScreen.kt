@@ -3,9 +3,15 @@ package io.nekohasekai.sfa.compose.screen.home
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,11 +43,13 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -80,12 +88,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.compose.screen.dashboard.DashboardViewModel
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.constant.Status
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -137,17 +149,56 @@ fun HomeScreen(
 
     var update by remember { mutableStateOf<AshUpdate?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var downloadedFile by remember { mutableStateOf<File?>(null) }
 
     LaunchedEffect(Unit) {
-        update = AshUpdateChecker.check().getOrNull()
+        delay(2_000L)
+        while (true) {
+            val result = AshUpdateChecker.check()
+            val success = result.isSuccess
+            if (success) {
+                update = result.getOrNull()
+            }
+            delay(if (success) 6 * 60 * 60 * 1000L else 60_000L)
+        }
     }
 
     LaunchedEffect(Unit) {
         viewModel.refreshStaleProfiles(60 * 60 * 1000L)
     }
 
+    val installApk: (File) -> Unit = { file ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            Toast.makeText(
+                context,
+                "Разрешите установку приложений для AshVPN",
+                Toast.LENGTH_LONG,
+            ).show()
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        } else {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
+            val intent =
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            context.startActivity(intent)
+        }
+    }
+
     val checkUpdate: () -> Unit = {
-        if (!checkingUpdate) {
+        if (!checkingUpdate && !downloadingUpdate) {
             checkingUpdate = true
             scope.launch {
                 val result = AshUpdateChecker.check()
@@ -157,7 +208,7 @@ fun HomeScreen(
                 val message =
                     when {
                         result.isFailure -> "Не удалось проверить обновления"
-                        available != null -> "Доступна версия ${available.version}"
+                        available != null -> "Доступно обновление"
                         else -> "У вас последняя версия"
                     }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -168,6 +219,44 @@ fun HomeScreen(
     val openRelease: (String) -> Unit = { url ->
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    val startUpdate: () -> Unit = {
+        val available = update
+        if (available == null) {
+            checkUpdate()
+        } else if (!downloadingUpdate && !checkingUpdate) {
+            val cached = downloadedFile
+            if (cached != null && cached.exists() && cached.length() > 0) {
+                installApk(cached)
+            } else if (available.downloadUrl.isNullOrBlank()) {
+                openRelease(available.releaseUrl)
+            } else {
+                downloadingUpdate = true
+                downloadProgress = null
+                scope.launch {
+                    try {
+                        val dir = File(context.cacheDir, "updates")
+                        val file =
+                            AshApkDownloader.download(
+                                url = available.downloadUrl,
+                                token = BuildConfig.GITHUB_TOKEN,
+                                destination = File(dir, "update.apk"),
+                            ) { progress -> downloadProgress = progress }
+                        downloadedFile = file
+                        downloadingUpdate = false
+                        installApk(file)
+                    } catch (e: Exception) {
+                        downloadingUpdate = false
+                        Toast.makeText(
+                            context,
+                            "Не удалось скачать обновление: ${e.message ?: "ошибка"}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
         }
     }
 
@@ -269,7 +358,7 @@ fun HomeScreen(
                 ) {
                     update?.let { available ->
                         Surface(
-                            onClick = { openRelease(available.releaseUrl) },
+                            onClick = { startUpdate() },
                             shape = RoundedCornerShape(50),
                             color = Color(0xFF10261F),
                             border = BorderStroke(1.dp, Gold.copy(alpha = 0.35f)),
@@ -287,7 +376,7 @@ fun HomeScreen(
                                 )
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = "Доступна версия ${available.version}",
+                                    text = "Доступно обновление",
                                     color = Gold,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
@@ -306,6 +395,26 @@ fun HomeScreen(
             ) {
                 Spacer(Modifier.height(16.dp))
 
+                if (downloadingUpdate) {
+                    LinearProgressIndicator(
+                        progress = { downloadProgress ?: 0f },
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = Teal,
+                        trackColor = Color(0xFF0A2A23),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Скачивание обновления ${((downloadProgress ?: 0f) * 100).toInt()}%",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -319,11 +428,22 @@ fun HomeScreen(
                         },
                     )
                     OutlinedActionButton(
-                        text = "Проверить обновление",
-                        icon = Icons.Outlined.Refresh,
+                        text =
+                        when {
+                            downloadingUpdate -> "Скачивание ${((downloadProgress ?: 0f) * 100).toInt()}%"
+                            update != null -> "Обновить"
+                            else -> "Проверить обновление"
+                        },
+                        icon =
+                        if (update != null) {
+                            Icons.Outlined.SystemUpdateAlt
+                        } else {
+                            Icons.Outlined.Refresh
+                        },
                         modifier = Modifier.weight(1f),
-                        busy = checkingUpdate,
-                        onClick = checkUpdate,
+                        busy = checkingUpdate || downloadingUpdate,
+                        highlighted = update != null,
+                        onClick = startUpdate,
                     )
                 }
 
@@ -364,21 +484,41 @@ private fun OutlinedActionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
+    highlighted: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val infinite = rememberInfiniteTransition(label = "updateGlow")
+    val glowAlpha by infinite.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "updateGlowAlpha",
+    )
+    val borderColor =
+        if (highlighted) {
+            Gold.copy(alpha = 0.45f + 0.55f * glowAlpha)
+        } else {
+            Teal.copy(alpha = 0.45f)
+        }
+    val contentColor = if (highlighted) Gold else Color(0xFFD8FFF6)
+
     OutlinedButton(
         onClick = onClick,
         enabled = !busy,
         modifier = modifier.height(54.dp),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Teal.copy(alpha = 0.45f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD8FFF6)),
+        border = BorderStroke(1.2.dp, borderColor),
+        colors =
+        ButtonDefaults.outlinedButtonColors(
+            contentColor = contentColor,
+            containerColor = if (highlighted) Gold.copy(alpha = 0.05f + 0.07f * glowAlpha) else Color.Transparent,
+        ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
     ) {
         if (busy) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
-                color = Teal,
+                color = if (highlighted) Gold else Teal,
                 strokeWidth = 2.dp,
             )
         } else {
@@ -386,7 +526,7 @@ private fun OutlinedActionButton(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = Teal,
+                tint = if (highlighted) Gold else Teal,
             )
         }
         Spacer(Modifier.width(8.dp))
