@@ -357,6 +357,13 @@ class MainActivity :
 
     private fun startService0() {
         lifecycleScope.launch(Dispatchers.IO) {
+            // После быстрого выключения/включения старый сервис ещё может
+            // закрывать tun. Не стартуем поверх него: ждём Stopped до 5 секунд.
+            var waited = 0
+            while (currentServiceStatus != Status.Stopped && waited < 5_000) {
+                delay(100)
+                waited += 100
+            }
             Settings.rebuildServiceMode()
             if (Settings.serviceMode == ServiceMode.VPN) {
                 if (prepare()) {

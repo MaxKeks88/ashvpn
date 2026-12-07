@@ -5,6 +5,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.ktx.unwrap
 import io.nekohasekai.sfa.utils.HTTPClient
+import io.nekohasekai.sfa.utils.SystemHTTP
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -116,6 +117,16 @@ object AshUpdateChecker {
     }
 
     private fun httpGet(url: String, github: Boolean = false): String {
+        val headers = buildMap {
+            put("Accept", if (github) "application/vnd.github+json" else "application/json")
+            if (github && BuildConfig.GITHUB_TOKEN.isNotBlank()) {
+                put("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+            }
+        }
+        runCatching {
+            return SystemHTTP.getString(url, headers)
+        }
+
         val client = Libbox.newHTTPClient().apply { modernTLS() }
         return try {
             val request = client.newRequest()

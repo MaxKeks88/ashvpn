@@ -15,6 +15,7 @@ import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.utils.HTTPClient
+import io.nekohasekai.sfa.utils.SystemHTTP
 import java.io.File
 import java.util.Date
 import java.util.concurrent.TimeUnit
@@ -124,7 +125,11 @@ class UpdateProfileWork {
                     }
                 }
                 try {
-                    val content = HTTPClient().use { it.getString(profile.typed.remoteURL) }
+                    val content = runCatching {
+                        SystemHTTP.getString(profile.typed.remoteURL)
+                    }.getOrElse {
+                        HTTPClient().use { client -> client.getString(profile.typed.remoteURL) }
+                    }
                     Libbox.checkConfig(content)
                     val file = File(profile.typed.path)
                     if (file.readText() != content) {

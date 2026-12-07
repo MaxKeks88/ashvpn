@@ -59,6 +59,7 @@ import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.utils.HTTPClient
+import io.nekohasekai.sfa.utils.SystemHTTP
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -135,7 +136,11 @@ class SetupActivity : ComponentActivity() {
 
         for ((mode, name) in modes) {
             val url = "$base/mode/$mode/$token"
-            val content = HTTPClient().use { it.getString(url) }
+            val content = runCatching {
+                SystemHTTP.getString(url)
+            }.getOrElse {
+                HTTPClient().use { client -> client.getString(url) }
+            }
             Libbox.checkConfig(content)
 
             val typed = TypedProfile().apply {

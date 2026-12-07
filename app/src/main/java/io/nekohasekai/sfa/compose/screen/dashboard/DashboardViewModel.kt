@@ -242,9 +242,12 @@ class DashboardViewModel :
 
     fun toggleService() {
         when (currentState.serviceStatus) {
-            Status.Starting, Status.Started -> stopService()
+            Status.Started -> stopService()
             Status.Stopped -> sendGlobalEvent(UiEvent.RequestStartService)
-            else -> { /* Ignore while transitioning */ }
+            else -> {
+                // Не переключаем во время запуска/останова: иначе новый
+                // start приходит, пока старый сервис ещё не закрыл tun.
+            }
         }
     }
 

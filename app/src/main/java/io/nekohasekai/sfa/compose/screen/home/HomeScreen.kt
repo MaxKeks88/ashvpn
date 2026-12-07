@@ -357,7 +357,7 @@ fun HomeScreen(
 
     val toggleService: () -> Unit = {
         when (serviceStatus) {
-            Status.Starting, Status.Stopped, Status.Started -> viewModel.toggleService()
+            Status.Stopped, Status.Started -> viewModel.toggleService()
             else -> Unit
         }
     }

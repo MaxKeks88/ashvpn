@@ -1,9 +1,11 @@
 package io.nekohasekai.sfa.bg
 
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import io.nekohasekai.libbox.InterfaceUpdateListener
 import io.nekohasekai.sfa.Application
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.NetworkInterface
 
 object DefaultNetworkMonitor {
@@ -16,10 +18,21 @@ object DefaultNetworkMonitor {
             defaultNetwork = it
             checkDefaultInterfaceUpdate(it)
         }
-        defaultNetwork = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        // После быстрого перезапуска activeNetwork уже может быть VPN.
+        // Привязывать outbound к VPN нельзя — получится петля. Поэтому
+        // предпочитаем best-matching сеть от listener, а VPN игнорируем.
+        val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Application.connectivity.activeNetwork
         } else {
-            DefaultNetworkListener.get()
+            null
+        }
+        val activeCaps = active?.let { Application.connectivity.getNetworkCapabilities(it) }
+        defaultNetwork = if (active != null &&
+            activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true
+        ) {
+            active
+        } else {
+            withTimeoutOrNull(3_000) { DefaultNetworkListener.get() } ?: active
         }
     }
 
