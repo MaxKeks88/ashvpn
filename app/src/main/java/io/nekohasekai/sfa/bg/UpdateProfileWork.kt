@@ -16,6 +16,7 @@ import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
 import io.nekohasekai.sfa.utils.HTTPClient
 import io.nekohasekai.sfa.utils.SystemHTTP
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Date
 import java.util.concurrent.TimeUnit
@@ -71,8 +72,13 @@ class UpdateProfileWork {
             // профили на стандартный 443 (на сервере он ведёт в Caddy 8443).
             val migrated = migrateRemoteUrls()
             if (Settings.lastProfileVersionCode == version && !migrated) return
+            // Обновляем только выбранный профиль и не дольше 15 секунд:
+            // раньше синхронный refresh всех профилей задерживал старт VPN
+            // на 2-3 минуты, пока истекали сетевые таймауты.
             val result = runCatching {
-                refreshProfiles(force = true)
+                withTimeoutOrNull(15_000) {
+                    refreshProfiles(force = true, onlySelected = true)
+                } ?: RefreshResult(false, false)
             }.onFailure {
                 Log.e(TAG, "refresh after update", it)
             }.getOrNull()
@@ -107,15 +113,19 @@ class UpdateProfileWork {
             return changed
         }
 
-        private suspend fun refreshProfiles(force: Boolean): RefreshResult {
+        private suspend fun refreshProfiles(
+            force: Boolean,
+            onlySelected: Boolean = false,
+        ): RefreshResult {
+            val selectedProfile = Settings.selectedProfile
             val remoteProfiles =
                 ProfileManager.list()
                     .filter { it.typed.type == TypedProfile.Type.Remote && it.typed.autoUpdate }
+                    .filter { !onlySelected || it.id == selectedProfile }
             if (remoteProfiles.isEmpty()) return RefreshResult(false, true)
 
             var selectedProfileUpdated = false
             var success = true
-            val selectedProfile = Settings.selectedProfile
             for (profile in remoteProfiles) {
                 if (!force) {
                     val lastSeconds =

@@ -14,8 +14,8 @@ object SystemHTTP {
     fun getString(url: String, headers: Map<String, String> = emptyMap()): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         return try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 8_000
             connection.requestMethod = "GET"
             connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", HTTPClient.userAgent)

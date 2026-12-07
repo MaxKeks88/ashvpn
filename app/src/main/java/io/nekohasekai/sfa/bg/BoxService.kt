@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class BoxService(private val service: Service, private val platformInterface: PlatformInterface) : CommandServerHandler {
@@ -132,14 +133,6 @@ class BoxService(private val service: Service, private val platformInterface: Pl
 
     private suspend fun startService() {
         try {
-            // После обновления APK сразу забираем актуальный профиль с сервера,
-            // иначе старый кэш живёт до 12 часов.
-            runCatching {
-                UpdateProfileWork.refreshProfilesIfVersionChanged()
-            }.onFailure {
-                Log.w(TAG, "profile refresh: ${it.message}")
-            }
-
             val selectedProfileId = Settings.selectedProfile
             if (selectedProfileId == -1L) {
                 stopAndAlert(Alert.EmptyConfiguration)
@@ -193,14 +186,27 @@ class BoxService(private val service: Service, private val platformInterface: Pl
 
             // Прогреваем прокси-соединение и DNS до того, как покажем «Подключено».
             // Иначе первые запросы Telegram/YouTube висят, пока sing-box
-            // устанавливает TLS/WS и прогревает маршрут.
-            warmUpProxy()
+            // устанавливает TLS/WS и прогревает маршрут. Ограничиваем прогрев,
+            // чтобы он сам не задерживал подключение.
+            withTimeoutOrNull(6_000) {
+                warmUpProxy()
+            }
 
             status.postValue(Status.Started)
             withContext(Dispatchers.Main) {
                 notification.show(lastProfileName, R.string.status_started)
             }
             notification.start()
+
+            // Профиль обновляем уже после старта туннеля: медленная сеть или
+            // таймауты подписки не должны задерживать подключение VPN.
+            GlobalScope.launch(Dispatchers.IO) {
+                runCatching {
+                    UpdateProfileWork.refreshProfilesIfVersionChanged()
+                }.onFailure {
+                    Log.w(TAG, "profile refresh: ${it.message}")
+                }
+            }
         } catch (e: Exception) {
             stopAndAlert(Alert.StartService, e.message)
             return
