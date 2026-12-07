@@ -175,6 +175,7 @@ fun HomeScreen(
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var downloadedFile by remember { mutableStateOf<File?>(null) }
     var pendingInstall by remember { mutableStateOf<File?>(null) }
+    var showProblemReport by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         delay(2_000L)
@@ -505,9 +506,7 @@ fun HomeScreen(
                         text = "Сообщить о проблеме",
                         icon = Icons.Outlined.ChatBubbleOutline,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            Toast.makeText(context, "Скоро добавим", Toast.LENGTH_SHORT).show()
-                        },
+                        onClick = { showProblemReport = true },
                     )
                     val hasDownloadedApk = downloadedFile?.exists() == true
                     OutlinedActionButton(
@@ -543,6 +542,14 @@ fun HomeScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+
+    if (showProblemReport) {
+        ProblemReportDialog(
+            status = serviceStatus,
+            profileName = uiState.selectedProfileName,
+            onDismiss = { showProblemReport = false },
+        )
     }
 }
 
