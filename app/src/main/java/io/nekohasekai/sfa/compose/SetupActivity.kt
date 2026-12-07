@@ -54,6 +54,7 @@ import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compose.theme.Theme
+import io.nekohasekai.sfa.constant.Profiles
 import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.TypedProfile
@@ -130,7 +131,7 @@ class SetupActivity : ComponentActivity() {
     private suspend fun createProfiles(token: String) = withContext(Dispatchers.IO) {
         val base = BuildConfig.SUB_BASE.trimEnd('/')
         // world создаём первым, ru — последним, чтобы выбранным остался «В России»
-        val modes = listOf("world" to "За границей", "ru" to "В России")
+        val modes = listOf("world" to Profiles.WORLD, "ru" to Profiles.RU)
 
         for ((mode, name) in modes) {
             val url = "$base/mode/$mode/$token"

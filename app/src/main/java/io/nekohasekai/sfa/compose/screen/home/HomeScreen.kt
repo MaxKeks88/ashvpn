@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,11 +91,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.compose.screen.dashboard.DashboardViewModel
+import io.nekohasekai.sfa.compose.theme.LocalAshPalette
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
+import io.nekohasekai.sfa.constant.Profiles
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.database.Settings as AppSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -104,16 +110,32 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-private val BgTop = Color(0xFF031C18)
-private val BgMid = Color(0xFF07362B)
-private val BgBottom = Color(0xFF020D0B)
-private val Gold = Color(0xFFE9C46A)
-private val Teal = Color(0xFF35E0C0)
-private val Cyan = Color(0xFF5CD9FF)
-private val RedGlow = Color(0xFFFF5466)
-private val AmberGlow = Color(0xFFFFC24B)
-private val GreenGlow = Color(0xFF3BF0A0)
-private val TextMuted = Color(0xFF9FC4B8)
+private val BgTop: Color
+    @Composable get() = LocalAshPalette.current.bgTop
+private val BgMid: Color
+    @Composable get() = LocalAshPalette.current.bgMid
+private val BgBottom: Color
+    @Composable get() = LocalAshPalette.current.bgBottom
+private val Gold: Color
+    @Composable get() = LocalAshPalette.current.gold
+private val Teal: Color
+    @Composable get() = LocalAshPalette.current.accent
+private val Cyan: Color
+    @Composable get() = LocalAshPalette.current.cyan
+private val RedGlow: Color
+    @Composable get() = LocalAshPalette.current.glowRed
+private val AmberGlow: Color
+    @Composable get() = LocalAshPalette.current.glowAmber
+private val GreenGlow: Color
+    @Composable get() = LocalAshPalette.current.glowGreen
+private val TextMuted: Color
+    @Composable get() = LocalAshPalette.current.textMuted
+private val SurfaceTone: Color
+    @Composable get() = LocalAshPalette.current.surface
+private val SurfaceVariantTone: Color
+    @Composable get() = LocalAshPalette.current.surfaceVariant
+private val TextPrimary: Color
+    @Composable get() = LocalAshPalette.current.textPrimary
 
 @Composable
 fun HomeScreen(
@@ -147,21 +169,23 @@ fun HomeScreen(
     val screenHeight = configuration.screenHeightDp.dp
     val emblemSize = minOf(screenWidth * 0.82f, 340.dp, screenHeight * 0.40f).coerceAtLeast(200.dp)
 
-    var update by remember { mutableStateOf<AshUpdate?>(null) }
+    val update = AshUpdateState.available
     var checkingUpdate by remember { mutableStateOf(false) }
     var downloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var downloadedFile by remember { mutableStateOf<File?>(null) }
+    var pendingInstall by remember { mutableStateOf<File?>(null) }
 
     LaunchedEffect(Unit) {
         delay(2_000L)
         while (true) {
-            val result = AshUpdateChecker.check()
-            val success = result.isSuccess
-            if (success) {
-                update = result.getOrNull()
+            if (AppSettings.checkUpdateEnabled) {
+                val result = AshUpdateChecker.check()
+                if (result.isSuccess) {
+                    AshUpdateState.available = result.getOrNull()
+                }
             }
-            delay(if (success) 6 * 60 * 60 * 1000L else 60_000L)
+            delay(6 * 60 * 60 * 1000L)
         }
     }
 
@@ -169,10 +193,36 @@ fun HomeScreen(
         viewModel.refreshStaleProfiles(60 * 60 * 1000L)
     }
 
+    val openRelease: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    val launchInstaller: (File) -> Boolean = { file ->
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
+            val intent =
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            context.startActivity(intent)
+            true
+        }.getOrElse {
+            Toast.makeText(context, "Не удалось открыть установщик", Toast.LENGTH_LONG).show()
+            false
+        }
+    }
+
     val installApk: (File) -> Unit = { file ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
+            pendingInstall = file
             Toast.makeText(
                 context,
                 "Разрешите установку приложений для AshVPN",
@@ -185,16 +235,41 @@ fun HomeScreen(
                         Uri.parse("package:${context.packageName}"),
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
+            }.onFailure {
+                pendingInstall = null
+                Toast.makeText(
+                    context,
+                    "Откройте настройки → Установка неизвестных приложений",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         } else {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
-            val intent =
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            context.startActivity(intent)
+            launchInstaller(file)
         }
+    }
+
+    // Если пользователь ушёл выдавать разрешение на установку, после возврата
+    // автоматически открываем установщик, чтобы не нажимать «Обновить» ещё раз.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    val pending = pendingInstall
+                    if (pending != null &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        context.packageManager.canRequestPackageInstalls()
+                    ) {
+                        pendingInstall = null
+                        scope.launch {
+                            delay(350)
+                            launchInstaller(pending)
+                        }
+                    }
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val checkUpdate: () -> Unit = {
@@ -203,8 +278,13 @@ fun HomeScreen(
             scope.launch {
                 val result = AshUpdateChecker.check()
                 val available = result.getOrNull()
-                update = available
                 checkingUpdate = false
+                if (result.isSuccess) {
+                    AshUpdateState.available = available
+                    if (available == null) {
+                        downloadedFile = null
+                    }
+                }
                 val message =
                     when {
                         result.isFailure -> "Не удалось проверить обновления"
@@ -216,12 +296,6 @@ fun HomeScreen(
         }
     }
 
-    val openRelease: (String) -> Unit = { url ->
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
-    }
-
     val startUpdate: () -> Unit = {
         val available = update
         if (available == null) {
@@ -230,7 +304,7 @@ fun HomeScreen(
             val cached = downloadedFile
             if (cached != null && cached.exists() && cached.length() > 0) {
                 installApk(cached)
-            } else if (available.downloadUrl.isNullOrBlank()) {
+            } else if (available.downloadUrls.isEmpty()) {
                 openRelease(available.releaseUrl)
             } else {
                 downloadingUpdate = true
@@ -240,29 +314,37 @@ fun HomeScreen(
                         val dir = File(context.cacheDir, "updates")
                         val file =
                             AshApkDownloader.download(
-                                url = available.downloadUrl,
+                                urls = available.downloadUrls,
                                 token = BuildConfig.GITHUB_TOKEN,
                                 destination = File(dir, "update.apk"),
+                                sha256 = available.sha256,
                             ) { progress -> downloadProgress = progress }
                         downloadedFile = file
                         downloadingUpdate = false
+                        // Даём интерфейсу скрыть прогресс и только потом
+                        // открываем системный установщик.
+                        delay(350)
                         installApk(file)
                     } catch (e: Exception) {
                         downloadingUpdate = false
+                        downloadedFile = null
                         Toast.makeText(
                             context,
-                            "Не удалось скачать обновление: ${e.message ?: "ошибка"}",
+                            "Не удалось скачать обновление, откроем страницу загрузки",
                             Toast.LENGTH_LONG,
                         ).show()
+                        if (available.releaseUrl.isNotBlank()) {
+                            openRelease(available.releaseUrl)
+                        }
                     }
                 }
             }
         }
     }
 
-    val selectedIsRu = uiState.selectedProfileName == RU_PROFILE
-    val ruProfile = uiState.profiles.find { it.name == RU_PROFILE }
-    val worldProfile = uiState.profiles.find { it.name == WORLD_PROFILE }
+    val selectedIsRu = uiState.selectedProfileName == Profiles.RU
+    val ruProfile = uiState.profiles.find { it.name == Profiles.RU }
+    val worldProfile = uiState.profiles.find { it.name == Profiles.WORLD }
     val targetProfile = if (selectedIsRu) worldProfile else ruProfile
     val modeReady = targetProfile != null
 
@@ -340,7 +422,7 @@ fun HomeScreen(
 
                 Text(
                     text = statusLabel(serviceStatus),
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 29.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 3.sp,
@@ -360,7 +442,7 @@ fun HomeScreen(
                         Surface(
                             onClick = { startUpdate() },
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF10261F),
+                            color = SurfaceVariantTone,
                             border = BorderStroke(1.dp, Gold.copy(alpha = 0.35f)),
                             modifier = Modifier.padding(top = 12.dp),
                         ) {
@@ -404,7 +486,7 @@ fun HomeScreen(
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
                         color = Teal,
-                        trackColor = Color(0xFF0A2A23),
+                        trackColor = SurfaceVariantTone,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -427,22 +509,24 @@ fun HomeScreen(
                             Toast.makeText(context, "Скоро добавим", Toast.LENGTH_SHORT).show()
                         },
                     )
+                    val hasDownloadedApk = downloadedFile?.exists() == true
                     OutlinedActionButton(
                         text =
                         when {
                             downloadingUpdate -> "Скачивание ${((downloadProgress ?: 0f) * 100).toInt()}%"
+                            hasDownloadedApk -> "Установить"
                             update != null -> "Обновить"
                             else -> "Проверить обновление"
                         },
                         icon =
-                        if (update != null) {
+                        if (update != null || hasDownloadedApk) {
                             Icons.Outlined.SystemUpdateAlt
                         } else {
                             Icons.Outlined.Refresh
                         },
                         modifier = Modifier.weight(1f),
                         busy = checkingUpdate || downloadingUpdate,
-                        highlighted = update != null,
+                        highlighted = update != null || hasDownloadedApk,
                         onClick = startUpdate,
                     )
                 }
@@ -462,9 +546,7 @@ fun HomeScreen(
     }
 }
 
-private const val RU_PROFILE = "В России"
-private const val WORLD_PROFILE = "За границей"
-
+@Composable
 private fun statusColor(status: Status): Color = when (status) {
     Status.Starting, Status.Stopping -> AmberGlow
     Status.Started -> GreenGlow
@@ -500,7 +582,7 @@ private fun OutlinedActionButton(
         } else {
             Teal.copy(alpha = 0.45f)
         }
-    val contentColor = if (highlighted) Gold else Color(0xFFD8FFF6)
+    val contentColor = if (highlighted) Gold else TextPrimary
 
     OutlinedButton(
         onClick = onClick,
@@ -564,7 +646,7 @@ private fun ModeButton(
         onClick = onClick,
         enabled = ready && !loading,
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF0A241E),
+        color = SurfaceTone,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -591,7 +673,7 @@ private fun ModeButton(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -635,6 +717,11 @@ private fun Emblem(
     val speed = if (status == Status.Starting || status == Status.Stopping) 2.2f else 1f
     val clock = rememberAnimationClock { speed }
     val selectedAlpha = if (status == Status.Started) 1f else 0.72f
+    val Gold = LocalAshPalette.current.gold
+    val Teal = LocalAshPalette.current.accent
+    val Cyan = LocalAshPalette.current.cyan
+    val SurfaceVariantTone = LocalAshPalette.current.surfaceVariant
+    val BgBottom = LocalAshPalette.current.bgBottom
 
     Canvas(
         modifier =
@@ -780,7 +867,7 @@ private fun Emblem(
         drawCircle(
             brush =
             Brush.radialGradient(
-                colors = listOf(Color(0xFF0A2A22), Color(0xFF04120F)),
+                colors = listOf(SurfaceVariantTone, BgBottom),
                 center = Offset(center.x, center.y - coreRadius * 0.35f),
                 radius = coreRadius * 1.3f,
             ),
@@ -816,7 +903,7 @@ private fun Emblem(
         // Orbits around the core
         drawOrbit(center, base, t, angle = 18f, aFactor = 0.52f, bFactor = 0.2f, speed = 1.1f, color = Cyan)
         drawOrbit(center, base, t, angle = -24f, aFactor = 0.46f, bFactor = 0.17f, speed = -1.5f, color = Teal)
-        drawOrbit(center, base, t, angle = 6f, aFactor = 0.38f, bFactor = 0.13f, speed = 2.0f, color = Color(0xFF7EA6FF))
+        drawOrbit(center, base, t, angle = 6f, aFactor = 0.38f, bFactor = 0.13f, speed = 2.0f, color = Cyan)
 
         // Power icon
         drawPowerIcon(center, base * 0.16f, glow)
@@ -921,6 +1008,9 @@ private data class Particle(
 @Composable
 private fun AnimatedBackground() {
     val clock = rememberAnimationClock { 1f }
+    val Gold = LocalAshPalette.current.gold
+    val Teal = LocalAshPalette.current.accent
+    val Cyan = LocalAshPalette.current.cyan
     val particles = remember {
         val random = Random(17)
         List(52) {
@@ -984,7 +1074,7 @@ private fun AnimatedBackground() {
         drawCircle(
             brush =
             Brush.radialGradient(
-                colors = listOf(Color(0xFF1F7FFF).copy(alpha = 0.08f), Color.Transparent),
+                colors = listOf(Cyan.copy(alpha = 0.08f), Color.Transparent),
                 center = Offset(size.width * 0.15f, size.height * 0.95f),
                 radius = size.width * 0.65f,
             ),

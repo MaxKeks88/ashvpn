@@ -22,12 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.BuildConfig
+import io.nekohasekai.sfa.compose.screen.home.AshUpdateChecker
+import io.nekohasekai.sfa.compose.screen.home.AshUpdateState
 import io.nekohasekai.sfa.database.Settings
-import io.nekohasekai.sfa.update.UpdateState
-import io.nekohasekai.sfa.vendor.Vendor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun UpdatesSettingsScreen(navController: NavController) {
@@ -35,23 +34,20 @@ fun UpdatesSettingsScreen(navController: NavController) {
 
     var autoCheck by remember { mutableStateOf(Settings.checkUpdateEnabled) }
     var manualResult by remember { mutableStateOf<String?>(null) }
-    val isChecking by UpdateState.isChecking
-    val updateInfo by UpdateState.updateInfo
+    var isChecking by remember { mutableStateOf(false) }
+    val update = AshUpdateState.available
 
     fun checkNow() {
         if (isChecking) return
         manualResult = null
-        UpdateState.isChecking.value = true
+        isChecking = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { Vendor.checkUpdateAsync() }
-            }
-            UpdateState.isChecking.value = false
+            val result = AshUpdateChecker.check()
+            isChecking = false
             result.onSuccess { info ->
-                UpdateState.setUpdate(info)
+                AshUpdateState.available = info
                 manualResult = if (info == null) "Обновлений нет" else null
             }.onFailure {
-                UpdateState.setUpdate(null)
                 manualResult = "Не удалось проверить обновление"
             }
         }
@@ -101,7 +97,7 @@ fun UpdatesSettingsScreen(navController: NavController) {
                     Text(
                         when {
                             isChecking -> "Проверяем…"
-                            updateInfo != null -> "Доступно обновление ${updateInfo?.versionName}"
+                            update != null -> "Доступно ${update.version} — откройте главный экран"
                             manualResult != null -> manualResult!!
                             else -> "Текущая версия ${BuildConfig.VERSION_NAME}"
                         },

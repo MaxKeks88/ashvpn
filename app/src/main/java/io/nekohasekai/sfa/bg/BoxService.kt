@@ -31,6 +31,7 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compose.MainActivity
 import io.nekohasekai.sfa.constant.Action
 import io.nekohasekai.sfa.constant.Alert
+import io.nekohasekai.sfa.constant.Profiles
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
@@ -160,16 +161,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                     content,
                     OverrideOptions().apply {
                         autoRedirect = Settings.autoRedirect
-                        if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
-                            val appList = Settings.getEffectivePerAppProxyList()
-                            if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
-                                includePackage =
-                                    PlatformInterfaceWrapper.StringArray((appList + Application.application.packageName).iterator())
-                            } else {
-                                excludePackage =
-                                    PlatformInterfaceWrapper.StringArray((appList - Application.application.packageName).iterator())
-                            }
-                        }
+                        applyPerAppProxy(profile.name)
                     },
                 )
             } catch (e: Exception) {
@@ -242,14 +234,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 content,
                 OverrideOptions().apply {
                     autoRedirect = Settings.autoRedirect
-                    if (Vendor.isPerAppProxyAvailable() && Settings.perAppProxyEnabled) {
-                        val appList = Settings.getEffectivePerAppProxyList()
-                        if (Settings.getEffectivePerAppProxyMode() == Settings.PER_APP_PROXY_INCLUDE) {
-                            includePackage = PlatformInterfaceWrapper.StringArray((appList + Application.application.packageName).iterator())
-                        } else {
-                            excludePackage = PlatformInterfaceWrapper.StringArray((appList - Application.application.packageName).iterator())
-                        }
-                    }
+                    applyPerAppProxy(profile.name)
                 },
             )
         } catch (e: Exception) {
@@ -466,4 +451,38 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     }
 
     override fun connectSSHAgent(): Int = -1
+}
+
+/**
+ * Настройка per-app proxy. В режиме «В России» к исключениям автоматически
+ * добавляются приложения, которым нужен прямой мобильный интернет
+ * (Сбербанк, Макс): они блокируют VPN или должны видеть российский IP.
+ * В режиме «За границей» исключений нет — всё идёт через туннель.
+ */
+private fun OverrideOptions.applyPerAppProxy(profileName: String?) {
+    if (!Vendor.isPerAppProxyAvailable()) return
+    val perAppEnabled = Settings.perAppProxyEnabled
+    val mode = Settings.getEffectivePerAppProxyMode()
+    // Эти пакеты управляются режимом, а не старыми per-app настройками.
+    val userList = Settings.getEffectivePerAppProxyList() - Settings.RU_DIRECT_PACKAGES
+    if (perAppEnabled && mode == Settings.PER_APP_PROXY_INCLUDE) {
+        includePackage =
+            PlatformInterfaceWrapper.StringArray(
+                (userList + Application.application.packageName).iterator(),
+            )
+        return
+    }
+    val userExcluded = if (perAppEnabled && mode == Settings.PER_APP_PROXY_EXCLUDE) userList else emptySet()
+    val autoDirect = if (profileName == Profiles.RU) {
+        val pm = Application.application.packageManager
+        Settings.RU_DIRECT_PACKAGES.filter { pkg ->
+            runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+        }.toSet()
+    } else {
+        emptySet()
+    }
+    val excluded = (userExcluded + autoDirect) - Application.application.packageName
+    if (excluded.isNotEmpty()) {
+        excludePackage = PlatformInterfaceWrapper.StringArray(excluded.iterator())
+    }
 }

@@ -6,18 +6,45 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
- * Скачивает APK обновления с GitHub Releases.
- * Для приватного репозитория передаётся токен; для публичного — пустая строка.
+ * Скачивает APK обновления. Поддерживает несколько адресов (основной и резервный)
+ * и проверку SHA-256, если сервер её сообщил.
  */
 object AshApkDownloader {
     suspend fun download(
+        urls: List<String>,
+        token: String,
+        destination: File,
+        sha256: String? = null,
+        onProgress: (Float?) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        require(urls.isNotEmpty()) { "No download URLs" }
+        val expected = sha256?.trim()?.removePrefix("sha256:")?.takeIf { it.isNotBlank() }
+        var lastError: Exception? = null
+        for (url in urls) {
+            try {
+                val file = downloadFrom(url, token, destination, onProgress)
+                if (expected == null || expected.equals(sha256Of(file), ignoreCase = true)) {
+                    onProgress(1f)
+                    return@withContext file
+                }
+                lastError = IllegalStateException("APK checksum mismatch")
+                file.delete()
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("Download failed")
+    }
+
+    private fun downloadFrom(
         url: String,
         token: String,
         destination: File,
         onProgress: (Float?) -> Unit,
-    ): File = withContext(Dispatchers.IO) {
+    ): File {
         destination.parentFile?.mkdirs()
         if (destination.exists()) destination.delete()
 
@@ -50,8 +77,22 @@ object AshApkDownloader {
         if (!destination.exists() || destination.length() == 0L) {
             throw IllegalStateException("Downloaded file is empty")
         }
-        onProgress(1f)
-        destination
+        return destination
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
     }
 
     private fun openFollowingRedirects(url: String, token: String): HttpURLConnection {

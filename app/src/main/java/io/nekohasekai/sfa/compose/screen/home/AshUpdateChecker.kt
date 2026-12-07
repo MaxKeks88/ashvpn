@@ -6,6 +6,9 @@ import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.ktx.unwrap
 import io.nekohasekai.sfa.utils.HTTPClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
@@ -16,41 +19,82 @@ data class AshUpdate(
     val version: String,
     val releaseUrl: String,
     val releaseNotes: String?,
-    val downloadUrl: String?,
+    val downloadUrls: List<String>,
     val assetName: String?,
+    val sha256: String? = null,
 )
 
 /**
- * Проверяет последний релиз в нашем GitHub-репозитории.
- * Если репозитория или релиза ещё нет — просто возвращает null.
+ * Проверяет обновления сразу в двух местах:
+ * 1) наш сервер (update.json) — доступен там, где работает VPN;
+ * 2) GitHub Releases — резервный источник.
+ *
+ * Если один источник недоступен, используется второй. Если оба ответили,
+ * выбирается версия новее.
  */
 object AshUpdateChecker {
     private const val REPOSITORY = "MaxKeks88/ashvpn"
     private const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPOSITORY/releases/latest"
+    private val SERVER_UPDATE_URL = "${BuildConfig.SUB_BASE}/update.json"
 
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun check(): Result<AshUpdate?> = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(12_000) {
-            runCatching { fetchLatest() }
+        withTimeoutOrNull(15_000) {
+            val outcomes =
+                coroutineScope {
+                    listOf(
+                        async { runCatching { fetchFromServer() } },
+                        async { runCatching { fetchFromGitHub() } },
+                    ).awaitAll()
+                }
+            val updates = outcomes.mapNotNull { it.getOrNull() }
+            when {
+                updates.isNotEmpty() -> Result.success(pickNewest(updates))
+                // Источник ответил, но новой версии нет — значит, обновлений нет.
+                outcomes.any { it.isSuccess } -> Result.success(null)
+                else ->
+                    Result.failure(
+                        outcomes.firstNotNullOfOrNull { it.exceptionOrNull() }
+                            ?: UpdateUnavailableException(),
+                    )
+            }
         } ?: Result.failure(UpdateTimeoutException())
     }
 
-    private fun fetchLatest(): AshUpdate? {
-        val client = Libbox.newHTTPClient().apply { modernTLS() }
-        val content =
-            try {
-                val request = client.newRequest()
-                request.setURL(LATEST_RELEASE_URL)
-                request.setHeader("Accept", "application/vnd.github+json")
-                request.setUserAgent(HTTPClient.userAgent)
-                if (BuildConfig.GITHUB_TOKEN.isNotBlank()) {
-                    request.setHeader("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
-                }
-                request.execute().content.unwrap
-            } finally {
-                client.close()
+    private fun pickNewest(updates: List<AshUpdate>): AshUpdate {
+        var best = updates.first()
+        for (candidate in updates.drop(1)) {
+            if (Libbox.compareSemver(candidate.version, best.version)) {
+                best = candidate
             }
+        }
+        return best
+    }
+
+    private fun fetchFromServer(): AshUpdate? {
+        val content = httpGet(SERVER_UPDATE_URL)
+        val info = json.decodeFromString<ServerUpdate>(content)
+        val version = info.version.removePrefix("v").trim()
+        if (version.isEmpty()) return null
+        if (!Libbox.compareSemver(version, BuildConfig.VERSION_NAME)) return null
+        return AshUpdate(
+            version = version,
+            releaseUrl = info.releaseUrl.ifBlank { BuildConfig.SUB_BASE },
+            releaseNotes = info.notes,
+            downloadUrls =
+            listOfNotNull(
+                info.apkUrl.takeIf { it.isNotBlank() },
+                // Если зеркало не ответит, пробуем тот же файл в GitHub Releases.
+                "https://github.com/$REPOSITORY/releases/download/v$version/AshVPN-$version-universal.apk",
+            ),
+            assetName = "server",
+            sha256 = info.sha256?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun fetchFromGitHub(): AshUpdate? {
+        val content = httpGet(LATEST_RELEASE_URL, github = true)
         val release = json.decodeFromString<GitHubRelease>(content)
         val version = release.tagName.removePrefix("v").trim()
         if (version.isEmpty()) return null
@@ -60,9 +104,31 @@ object AshUpdateChecker {
             version = version,
             releaseUrl = release.htmlUrl,
             releaseNotes = release.body,
-            downloadUrl = asset?.apiUrl?.takeIf { it.isNotBlank() } ?: asset?.browserDownloadUrl,
+            downloadUrls =
+            listOfNotNull(
+                asset?.apiUrl?.takeIf { it.isNotBlank() } ?: asset?.browserDownloadUrl,
+                // Если GitHub-ассет не скачается, пробуем зеркало на нашем сервере.
+                "${BuildConfig.SUB_BASE}/apk/AshVPN-$version-universal.apk",
+            ),
             assetName = asset?.name,
+            sha256 = null,
         )
+    }
+
+    private fun httpGet(url: String, github: Boolean = false): String {
+        val client = Libbox.newHTTPClient().apply { modernTLS() }
+        return try {
+            val request = client.newRequest()
+            request.setURL(url)
+            request.setHeader("Accept", if (github) "application/vnd.github+json" else "application/json")
+            request.setUserAgent(HTTPClient.userAgent)
+            if (github && BuildConfig.GITHUB_TOKEN.isNotBlank()) {
+                request.setHeader("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+            }
+            request.execute().content.unwrap
+        } finally {
+            client.close()
+        }
     }
 
     private fun selectApk(assets: List<GitHubAsset>): GitHubAsset? {
@@ -75,6 +141,17 @@ object AshUpdateChecker {
     }
 
     private class UpdateTimeoutException : Exception("update check timed out")
+
+    private class UpdateUnavailableException : Exception("update check unavailable")
+
+    @Serializable
+    private data class ServerUpdate(
+        val version: String = "",
+        @SerialName("release_url") val releaseUrl: String = "",
+        val notes: String? = null,
+        @SerialName("apk_url") val apkUrl: String = "",
+        val sha256: String? = null,
+    )
 
     @Serializable
     private data class GitHubRelease(

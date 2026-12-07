@@ -42,7 +42,8 @@ object Settings {
     var startedByUser by dataStore.boolean(SettingsKey.STARTED_BY_USER)
 
     var updateSource by dataStore.string(SettingsKey.UPDATE_SOURCE) { "github" }
-    var checkUpdateEnabled by dataStore.boolean(SettingsKey.CHECK_UPDATE_ENABLED) { false }
+    var checkUpdateEnabled by dataStore.boolean(SettingsKey.CHECK_UPDATE_ENABLED) { true }
+    var ashTheme by dataStore.string(SettingsKey.ASH_THEME) { "emerald" }
     var updateCheckPrompted by dataStore.boolean(SettingsKey.UPDATE_CHECK_PROMPTED) { false }
     var updateTrack by dataStore.string(SettingsKey.UPDATE_TRACK) {
         val versionName = BuildConfig.VERSION_NAME.lowercase()
@@ -77,6 +78,63 @@ object Settings {
     const val PER_APP_PROXY_DISABLED = 0
     const val PER_APP_PROXY_EXCLUDE = 1
     const val PER_APP_PROXY_INCLUDE = 2
+
+    // Приложения, которые в режиме «В России» работают напрямую, минуя VPN.
+    // Это банки, госуслуги, российские маркетплейсы, доставка, операторы,
+    // Яндекс-сервисы и стриминг: им нужен российский IP или они блокируют VPN.
+    // Браузеры (Яндекс Браузер, Chrome), Telegram, Instagram, ChatGPT и другие
+    // VPN-сервисы сюда НЕ входят — они должны идти через туннель.
+    val RU_DIRECT_PACKAGES = setOf(
+        // Банки и платежи
+        "ru.sberbankmobile",
+        "com.idamob.tinkoff.android",
+        "ru.sovcomcard.halva.v1",
+        "ru.vtb24.mobilebanking.android",
+        "ru.alfabank.mobile.android",
+        "ru.gazprombank.android.mobilebank",
+        "ru.rosbank.android",
+        "ru.raiffeisennews",
+        "ru.mkb.mobilebank",
+        "ru.nspk.mirpay",
+        // Госуслуги, почта, доставка
+        "ru.gosuslugi.android.gosuslugi",
+        "com.octopod.russianpost.client.android",
+        "com.logistic.sdek",
+        "com.gnivts.selfemployed",
+        // Мессенджеры и соцсети, которым нужен российский IP
+        "ru.oneme.app",
+        "com.vkontakte.android",
+        "ru.ok.android",
+        "ru.mail.mailapp",
+        // Яндекс
+        "ru.yandex.music",
+        "ru.yandex.taxi",
+        "ru.yandex.yandexmaps",
+        "ru.beru.android",
+        "ru.auto.ara",
+        // Маркетплейсы и сервисы
+        "com.avito.android",
+        "ru.ozon.app.android",
+        "com.wildberries.ru",
+        "ru.aliexpress.buyer",
+        "ru.dublgis.dgismobile",
+        "ru.rostel",
+        // Операторы связи
+        "ru.beeline.services",
+        "ru.mts.mymts",
+        "ru.megafon.mlk",
+        "com.tele2.mobileapp",
+        // Стриминг
+        "ru.kinopoisk",
+        "ru.ivi.client",
+        "ru.okko.android",
+        // Магазины приложений и прочее
+        "ru.vk.store",
+        "com.red.sortingstore.android",
+        "to.boosty.android",
+        // Авто-ключи и диагностика
+        "ru.ikey.express",
+    )
 
     var autoRedirect by dataStore.boolean(SettingsKey.AUTO_REDIRECT) { false }
     var perAppProxyEnabled by dataStore.boolean(SettingsKey.PER_APP_PROXY_ENABLED) { false }

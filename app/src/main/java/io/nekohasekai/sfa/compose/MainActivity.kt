@@ -135,6 +135,8 @@ import io.nekohasekai.sfa.compose.screen.tools.TaildropSendManager
 import io.nekohasekai.sfa.compose.screen.tools.TailscaleSSHSharedViewModel
 import io.nekohasekai.sfa.compose.screen.tools.TailscaleStatusViewModel
 import io.nekohasekai.sfa.compose.screen.usbip.USBIPStatusViewModel
+import io.nekohasekai.sfa.compose.theme.AshTheme
+import io.nekohasekai.sfa.compose.theme.AshThemeState
 import io.nekohasekai.sfa.compose.theme.Theme
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.LocalTopBarController
@@ -243,10 +245,10 @@ class MainActivity :
 
         lifecycleScope.launch {
             Settings.dataStore.initialize()
+            AshThemeState.current = AshTheme.fromId(Settings.ashTheme)
             connection.reconnect()
             RemoteControlManager.restore()
 
-            UpdateState.loadFromCache()
             if (false) { // апдейты через GitHub отключены в AshVPN
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {

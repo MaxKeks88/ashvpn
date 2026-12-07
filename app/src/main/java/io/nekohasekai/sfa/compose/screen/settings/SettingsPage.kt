@@ -25,18 +25,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import io.nekohasekai.sfa.compose.theme.LocalAshPalette
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 
-// Единая изумрудная палитра экранов настроек.
-internal val AshBgTop = Color(0xFF031C18)
-internal val AshBgMid = Color(0xFF062B24)
-internal val AshBgBottom = Color(0xFF020D0B)
-internal val AshCardColor = Color(0xFF0A2A23).copy(alpha = 0.92f)
-internal val AshBorder = Color(0xFF1D5A4C).copy(alpha = 0.7f)
-internal val AshTitle = Color(0xFFE8FFF8)
-internal val AshAccent = Color(0xFF35E0C0)
-internal val AshGold = Color(0xFFE9C46A)
+// Палитра экранов настроек берётся из выбранной темы.
+internal val AshBgTop: Color
+    @Composable get() = LocalAshPalette.current.bgTop
+internal val AshBgMid: Color
+    @Composable get() = LocalAshPalette.current.bgMid
+internal val AshBgBottom: Color
+    @Composable get() = LocalAshPalette.current.bgBottom
+internal val AshCardColor: Color
+    @Composable get() = LocalAshPalette.current.surface.copy(alpha = 0.92f)
+internal val AshBorder: Color
+    @Composable get() = LocalAshPalette.current.outline.copy(alpha = 0.7f)
+internal val AshTitle: Color
+    @Composable get() = LocalAshPalette.current.textPrimary
+internal val AshAccent: Color
+    @Composable get() = LocalAshPalette.current.accent
+internal val AshGold: Color
+    @Composable get() = LocalAshPalette.current.gold
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

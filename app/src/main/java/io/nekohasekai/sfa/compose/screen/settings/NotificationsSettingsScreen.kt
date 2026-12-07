@@ -1,15 +1,21 @@
 package io.nekohasekai.sfa.compose.screen.settings
 
 import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Speed
@@ -34,9 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.bg.ServiceNotification
+import io.nekohasekai.sfa.bg.TileService
 import io.nekohasekai.sfa.constant.Action
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Settings
+import io.nekohasekai.sfa.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,6 +67,7 @@ fun NotificationsSettingsScreen(
     var batteryIgnored by remember { mutableStateOf(true) }
     var showHideDialog by remember { mutableStateOf(false) }
     var showBlockedDialog by remember { mutableStateOf(false) }
+    var showTileHelp by remember { mutableStateOf(false) }
 
     fun refreshBattery() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -198,6 +207,33 @@ fun NotificationsSettingsScreen(
         batteryLauncher.launch(intent)
     }
 
+    fun requestTile() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            showTileHelp = true
+            return
+        }
+        val manager = context.getSystemService(StatusBarManager::class.java)
+        if (manager == null) {
+            showTileHelp = true
+            return
+        }
+        val component = ComponentName(context, TileService::class.java)
+        val icon = Icon.createWithResource(context, R.mipmap.ic_launcher)
+        manager.requestAddTileService(
+            component,
+            "AshVPN",
+            icon,
+            context.mainExecutor,
+        ) { result ->
+            val message = when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "Плитка добавлена в шторку"
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "Плитка уже есть в шторке"
+                else -> "Не удалось добавить плитку"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     LaunchedEffect(Unit) {
         refreshBattery()
         syncWithSystem()
@@ -292,6 +328,20 @@ fun NotificationsSettingsScreen(
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
+
+            ListItem(
+                headlineContent = {
+                    Text("Добавить VPN в шторку", style = MaterialTheme.typography.bodyLarge)
+                },
+                supportingContent = {
+                    Text("Быстрое включение и выключение из панели уведомлений")
+                },
+                leadingContent = {
+                    Icon(Icons.Outlined.AddToHomeScreen, null, tint = AshAccent)
+                },
+                modifier = Modifier.clickable { requestTile() },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
         }
 
         if (!notificationsEnabled && systemAllowed && serviceStatus == Status.Started) {
@@ -309,6 +359,24 @@ fun NotificationsSettingsScreen(
                 Text("Открыть настройки уведомлений")
             }
         }
+    }
+
+    if (showTileHelp) {
+        AlertDialog(
+            onDismissRequest = { showTileHelp = false },
+            title = { Text("Как добавить в шторку") },
+            text = {
+                Text(
+                    "Опустите шторку уведомлений, нажмите «Изменить» (карандаш) " +
+                        "и перетащите «AshVPN» в быстрые настройки.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showTileHelp = false }) {
+                    Text("Понятно")
+                }
+            },
+        )
     }
 
     if (showHideDialog) {

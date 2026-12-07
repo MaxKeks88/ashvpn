@@ -9,6 +9,7 @@ import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.bg.BoxService
 import io.nekohasekai.sfa.compose.base.BaseViewModel
 import io.nekohasekai.sfa.compose.base.UiEvent
+import io.nekohasekai.sfa.constant.Profiles
 import io.nekohasekai.sfa.constant.Status
 import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
@@ -277,9 +278,10 @@ class DashboardViewModel :
             try {
                 updateState { copy(isLoading = true) }
                 val profile = ProfileManager.get(profileId) ?: return@launch
+                val previousName = ProfileManager.get(Settings.selectedProfile)?.name
 
                 Settings.selectedProfile = profileId
-                applySelectedProfile()
+                applySelectedProfile(previousName, profile.name)
 
                 withContext(Dispatchers.Main) {
                     loadProfiles()
@@ -292,9 +294,17 @@ class DashboardViewModel :
         }
     }
 
-    private suspend fun applySelectedProfile() {
-        if (_serviceStatus.value != Status.Started) return
-        if (Settings.detectServiceMode() == Settings.serviceMode) {
+    private suspend fun applySelectedProfile(
+        previousName: String? = null,
+        newName: String? = null,
+    ) {
+        if (_serviceStatus.value != Status.Started && _serviceStatus.value != Status.Starting) return
+        // В режиме «В России» меняется список приложений вне VPN. Reload не
+        // перестраивает TUN, поэтому при смене режима сервис перезапускается.
+        val modeChanged =
+            previousName != newName &&
+                (previousName == Profiles.RU || newName == Profiles.RU)
+        if (!modeChanged && Settings.detectServiceMode() == Settings.serviceMode) {
             Libbox.newStandaloneCommandClient().serviceReload()
             return
         }
