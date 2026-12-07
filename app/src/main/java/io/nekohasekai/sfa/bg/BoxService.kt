@@ -44,6 +44,7 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -131,6 +132,14 @@ class BoxService(private val service: Service, private val platformInterface: Pl
 
     private suspend fun startService() {
         try {
+            // После обновления APK сразу забираем актуальный профиль с сервера,
+            // иначе старый кэш живёт до 12 часов.
+            runCatching {
+                UpdateProfileWork.refreshProfilesIfVersionChanged()
+            }.onFailure {
+                Log.w(TAG, "profile refresh: ${it.message}")
+            }
+
             val selectedProfileId = Settings.selectedProfile
             if (selectedProfileId == -1L) {
                 stopAndAlert(Alert.EmptyConfiguration)
@@ -182,6 +191,11 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 }
             }
 
+            // Прогреваем прокси-соединение и DNS до того, как покажем «Подключено».
+            // Иначе первые запросы Telegram/YouTube висят, пока sing-box
+            // устанавливает TLS/WS и прогревает маршрут.
+            warmUpProxy()
+
             status.postValue(Status.Started)
             withContext(Dispatchers.Main) {
                 notification.show(lastProfileName, R.string.status_started)
@@ -190,6 +204,26 @@ class BoxService(private val service: Service, private val platformInterface: Pl
         } catch (e: Exception) {
             stopAndAlert(Alert.StartService, e.message)
             return
+        }
+    }
+
+    /**
+     * Небольшой URL-тест через прокси: поднимает WS/TLS и прогревает DNS,
+     * чтобы первые запросы приложений не ждали установки соединения.
+     * Ошибки игнорируем — подключение всё равно должно состояться.
+     */
+    private suspend fun warmUpProxy() = withContext(Dispatchers.IO) {
+        repeat(3) {
+            val ok = runCatching {
+                val client = Libbox.newStandaloneCommandClient()
+                try {
+                    client.urlTest("proxy")
+                } finally {
+                    client.disconnect()
+                }
+            }.isSuccess
+            if (ok) return@withContext
+            delay(400)
         }
     }
 

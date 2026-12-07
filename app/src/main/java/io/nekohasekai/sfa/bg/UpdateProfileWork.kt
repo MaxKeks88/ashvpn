@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
+import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
@@ -19,6 +20,11 @@ import java.util.Date
 import java.util.concurrent.TimeUnit
 
 class UpdateProfileWork {
+    private data class RefreshResult(
+        val selectedUpdated: Boolean,
+        val success: Boolean,
+    )
+
     companion object {
         private const val WORK_NAME = "UpdateProfile"
         private const val TAG = "UpdateProfileWork"
@@ -52,29 +58,48 @@ class UpdateProfileWork {
                     .build(),
             )
         }
-    }
 
-    class UpdateTask(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
-        override suspend fun doWork(): Result {
-            var selectedProfileUpdated = false
+        /**
+         * После обновления APK сразу подтягивает актуальные Remote-профили,
+         * не дожидаясь 12-часового интервала. Нужно, чтобы изменения формата
+         * подписки (DNS, IPv6, группы) применялись вместе с обновлением.
+         */
+        suspend fun refreshProfilesIfVersionChanged() {
+            val version = BuildConfig.VERSION_CODE
+            if (Settings.lastProfileVersionCode == version) return
+            val result = runCatching {
+                refreshProfiles(force = true)
+            }.onFailure {
+                Log.e(TAG, "refresh after update", it)
+            }.getOrNull()
+            if (result?.success == true) {
+                Settings.lastProfileVersionCode = version
+            }
+        }
+
+        private suspend fun refreshProfiles(force: Boolean): RefreshResult {
             val remoteProfiles =
                 ProfileManager.list()
                     .filter { it.typed.type == TypedProfile.Type.Remote && it.typed.autoUpdate }
-            if (remoteProfiles.isEmpty()) return Result.success()
+            if (remoteProfiles.isEmpty()) return RefreshResult(false, true)
+
+            var selectedProfileUpdated = false
             var success = true
             val selectedProfile = Settings.selectedProfile
             for (profile in remoteProfiles) {
-                val lastSeconds =
-                    (System.currentTimeMillis() - profile.typed.lastUpdated.time) / 1000L
-                if (lastSeconds < profile.typed.autoUpdateInterval * 60) {
-                    continue
+                if (!force) {
+                    val lastSeconds =
+                        (System.currentTimeMillis() - profile.typed.lastUpdated.time) / 1000L
+                    if (lastSeconds < profile.typed.autoUpdateInterval * 60) {
+                        continue
+                    }
                 }
                 try {
                     val content = HTTPClient().use { it.getString(profile.typed.remoteURL) }
                     Libbox.checkConfig(content)
                     val file = File(profile.typed.path)
                     if (file.readText() != content) {
-                        File(profile.typed.path).writeText(content)
+                        file.writeText(content)
                         if (profile.id == selectedProfile) {
                             selectedProfileUpdated = true
                         }
@@ -86,12 +111,24 @@ class UpdateProfileWork {
                     success = false
                 }
             }
-            if (selectedProfileUpdated) {
+            return RefreshResult(selectedProfileUpdated, success)
+        }
+    }
+
+    class UpdateTask(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+        override suspend fun doWork(): Result {
+            val result = runCatching {
+                refreshProfiles(force = false)
+            }.getOrElse {
+                Log.e(TAG, "update profiles", it)
+                return Result.retry()
+            }
+            if (result.selectedUpdated) {
                 runCatching {
                     Libbox.newStandaloneCommandClient().serviceReload()
                 }
             }
-            return if (success) {
+            return if (result.success) {
                 Result.success()
             } else {
                 Result.retry()
