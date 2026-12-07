@@ -66,7 +66,10 @@ class UpdateProfileWork {
          */
         suspend fun refreshProfilesIfVersionChanged() {
             val version = BuildConfig.VERSION_CODE
-            if (Settings.lastProfileVersionCode == version) return
+            // 1.17.9: оператор может блокировать 8443, переводим старые
+            // профили на стандартный 443 (на сервере он ведёт в Caddy 8443).
+            val migrated = migrateRemoteUrls()
+            if (Settings.lastProfileVersionCode == version && !migrated) return
             val result = runCatching {
                 refreshProfiles(force = true)
             }.onFailure {
@@ -75,6 +78,32 @@ class UpdateProfileWork {
             if (result?.success == true) {
                 Settings.lastProfileVersionCode = version
             }
+        }
+
+        private suspend fun migrateRemoteUrls(): Boolean {
+            var changed = false
+            val profiles =
+                ProfileManager.list().filter { it.typed.type == TypedProfile.Type.Remote }
+            for (profile in profiles) {
+                val oldUrl = profile.typed.remoteURL
+                val newUrl =
+                    oldUrl.replace(
+                        "://2-56-125-91.sslip.io:8443",
+                        "://2-56-125-91.sslip.io",
+                    )
+                val urlChanged = newUrl != oldUrl
+                if (urlChanged) {
+                    profile.typed.remoteURL = newUrl
+                    ProfileManager.update(profile)
+                }
+                val fileHasOldPort = runCatching {
+                    File(profile.typed.path).readText().contains("\"server_port\": 8443")
+                }.getOrDefault(false)
+                if (urlChanged || fileHasOldPort) {
+                    changed = true
+                }
+            }
+            return changed
         }
 
         private suspend fun refreshProfiles(force: Boolean): RefreshResult {
