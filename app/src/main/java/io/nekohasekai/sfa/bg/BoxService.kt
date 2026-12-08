@@ -131,6 +131,30 @@ class BoxService(private val service: Service, private val platformInterface: Pl
 
     private var lastProfileName = ""
 
+    /**
+     * Копирует встроенные geo-правила в рабочий каталог sing-box.
+     * Профиль ссылается на них как на локальные rule-set, поэтому при
+     * запуске VPN сеть для загрузки правил не нужна.
+     */
+    private suspend fun ensureRuleSets() = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = service.getExternalFilesDir(null) ?: return@runCatching
+            val dir = File(base, "rules").also { it.mkdirs() }
+            val names = service.assets.list("rules") ?: return@runCatching
+            for (name in names) {
+                val target = File(dir, name)
+                service.assets.open("rules/$name").use { input ->
+                    val bytes = input.readBytes()
+                    if (!target.exists() || target.length() != bytes.size.toLong()) {
+                        target.writeBytes(bytes)
+                    }
+                }
+            }
+        }.onFailure {
+            Log.w(TAG, "ensureRuleSets: ${it.message}")
+        }
+    }
+
     private suspend fun startService() {
         try {
             val selectedProfileId = Settings.selectedProfile
@@ -157,6 +181,11 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             }
 
             DefaultNetworkMonitor.start()
+
+            // Правила режима «В России» лежат в APK и копируются локально:
+            // иначе sing-box скачивает ~120 КБ при каждом старте, и включение
+            // VPN ждёт сеть (до 30-40 секунд на мобильной сети).
+            ensureRuleSets()
 
             try {
                 commandServer.startOrReloadService(
