@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.Button
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.nekohasekai.sfa.ash.AshActivation
 import io.nekohasekai.sfa.ash.AshKey
+import io.nekohasekai.sfa.compose.component.qr.QRScanSheet
+import io.nekohasekai.sfa.compose.screen.qrscan.QRScanResult
 import io.nekohasekai.sfa.compose.theme.LocalAshPalette
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import kotlinx.coroutines.launch
@@ -80,6 +83,7 @@ fun KeyOnboardingScreen(
     var clipboardValue by remember { mutableStateOf<String?>(null) }
     var pendingKey by remember { mutableStateOf<String?>(null) }
     var pendingLink by remember { mutableStateOf<String?>(null) }
+    var showScanner by remember { mutableStateOf(false) }
 
     fun startActivation(action: suspend () -> AshActivation.Outcome) {
         if (busy) return
@@ -271,6 +275,30 @@ fun KeyOnboardingScreen(
 
                 Spacer(Modifier.height(8.dp))
 
+                OutlinedButton(
+                    onClick = {
+                        error = null
+                        showScanner = true
+                    },
+                    enabled = !busy,
+                    border = BorderStroke(1.dp, palette.outline),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.QrCodeScanner,
+                        contentDescription = null,
+                        tint = palette.textPrimary,
+                    )
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        "Сканировать QR",
+                        color = palette.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
                 TextButton(
                     onClick = {
                         manual = true
@@ -399,6 +427,48 @@ fun KeyOnboardingScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+
+        if (showScanner) {
+            QRScanSheet(
+                onDismiss = { showScanner = false },
+                onScanResult = { result ->
+                    showScanner = false
+                    when (result) {
+                        is QRScanResult.RemoteProfile -> {
+                            val link = result.uri.toString()
+                            val key = AshKey.parse(link)
+                            when {
+                                key != null -> {
+                                    pendingKey = key
+                                    pendingLink = null
+                                    clipboardValue = key
+                                    manual = false
+                                    startActivation {
+                                        AshActivation.activateWithKey(context, key)
+                                    }
+                                }
+
+                                AshKey.isSubscriptionLink(link) -> {
+                                    pendingKey = null
+                                    pendingLink = link
+                                    clipboardValue = link
+                                    manual = false
+                                    startActivation {
+                                        AshActivation.connectWithLink(context, link)
+                                    }
+                                }
+
+                                else -> error =
+                                    "В QR-коде нет ключа или ссылки-подписки."
+                            }
+                        }
+
+                        is QRScanResult.QRSData -> error =
+                            "Этот QR-код не подходит. Нужен ключ или ссылка-подписка."
+                    }
+                },
+            )
         }
     }
 }
