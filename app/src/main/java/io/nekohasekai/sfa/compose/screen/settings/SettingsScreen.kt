@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -29,6 +30,12 @@ fun SettingsScreen(navController: NavController) {
 
     SettingsPage(title = "Настройки", navController = navController) {
         SettingsCard {
+            SettingRow(
+                title = "Мой ключ",
+                icon = { Icon(Icons.Outlined.VpnKey, null, tint = AshAccent) },
+                shape = SettingsCardShapeTop,
+            ) { navController.navigate("settings/key") }
+
             SettingRow(
                 title = "Приложение",
                 icon = { Icon(Icons.Outlined.Info, null, tint = AshAccent) },

@@ -1,4 +1,4 @@
-import org.gradle.api.file.DuplicatesStrategy
+﻿import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.tasks.Sync
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
@@ -77,8 +77,8 @@ android {
         targetSdk = 37
         versionCode = getVersionProps("VERSION_CODE").toInt()
         versionName = getVersionProps("VERSION_NAME")
-        base.archivesName.set("AshVPN-${versionName}")
-        buildConfigField("String", "SUB_BASE", "\"https://2-56-125-91.sslip.io\"")
+        base.archivesName.set("LinkPath-${versionName}")
+        buildConfigField("String", "SUB_BASE", "\"https://linkpath.ru\"")
         buildConfigField("String", "GITHUB_TOKEN", "\"${getProps("GITHUB_TOKEN")}\"")
     }
 

@@ -1,0 +1,52 @@
+package io.nekohasekai.sfa.ash
+
+import android.content.Context
+
+/**
+ * Связывает ключ доступа с профилями: активирует ключ на сервере и
+ * устанавливает профили «В России» / «За границей».
+ */
+object AshActivation {
+    sealed interface Outcome {
+        data class Success(val expiresAt: Long, val daysLeft: Int) : Outcome
+
+        data class Failed(val message: String) : Outcome
+    }
+
+    suspend fun activateWithKey(context: Context, key: String): Outcome {
+        val deviceId = AshKeyStore.deviceId()
+        return when (val result = AshKeyApi.activate(key, deviceId)) {
+            is AshKeyApi.Result.Failure -> Outcome.Failed(result.message)
+            is AshKeyApi.Result.Ok -> {
+                val info = result.info
+                val token = AshProfiles.parseToken(info.subscriptionUrl)
+                if (token.isNullOrBlank()) {
+                    return Outcome.Failed("Сервер не выдал ссылку подписки. Напишите в поддержку.")
+                }
+                when (val installed = installProfiles(context, token)) {
+                    is Outcome.Failed -> installed
+                    is Outcome.Success -> {
+                        AshKeyStore.saveKey(key)
+                        AshKeyStore.saveMeta(info.expiresAt, info.status)
+                        Outcome.Success(info.expiresAt, info.daysLeft)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Ссылка-подписка или голый токен: ключ не нужен. */
+    suspend fun connectWithLink(context: Context, input: String): Outcome {
+        val token = AshProfiles.parseToken(input)
+            ?: return Outcome.Failed("Ссылка выглядит неверно. Проверьте её целиком.")
+        return installProfiles(context, token)
+    }
+
+    private suspend fun installProfiles(context: Context, token: String): Outcome = try {
+        AshProfiles.replace(context, token)
+        Outcome.Success(0L, 0)
+    } catch (e: Exception) {
+        android.util.Log.e("AshKeyUi", "install profiles failed", e)
+        Outcome.Failed("Не удалось загрузить профиль. Проверьте интернет и повторите.")
+    }
+}

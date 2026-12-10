@@ -61,7 +61,7 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
     private val notificationBuilder by lazy {
         NotificationCompat.Builder(service, NOTIFICATION_CHANNEL_ID).setShowWhen(false)
             .setOngoing(true)
-            .setContentTitle("AshVPN").setOnlyAlertOnce(true)
+            .setContentTitle("LinkPath").setOnlyAlertOnce(true)
             .setSmallIcon(R.drawable.ic_qs_shield)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(
@@ -115,7 +115,7 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
         service.startForeground(
             notificationId,
             notificationBuilder
-                .setContentTitle("AshVPN")
+                .setContentTitle("LinkPath")
                 .setSubText(if (enabled) profileName.takeIf { it.isNotBlank() } else null)
                 .setContentText(service.getString(textId))
                 .build(),
@@ -156,7 +156,7 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
         Application.notificationManager.notify(
             notificationId,
             notificationBuilder
-                .setContentTitle("AshVPN")
+                .setContentTitle("LinkPath")
                 .setSubText(profileName.takeIf { it.isNotBlank() })
                 .setContentText(content)
                 .build(),

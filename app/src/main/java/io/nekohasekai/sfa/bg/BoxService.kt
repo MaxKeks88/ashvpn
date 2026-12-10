@@ -13,12 +13,12 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.MutableLiveData
-import go.Seq
 import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.CommandServerHandler
 import io.nekohasekai.libbox.Libbox
@@ -28,6 +28,7 @@ import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.SystemProxyStatus
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.ash.ProfileEndpoint
 import io.nekohasekai.sfa.compose.MainActivity
 import io.nekohasekai.sfa.constant.Action
 import io.nekohasekai.sfa.constant.Alert
@@ -130,33 +131,28 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     }
 
     private var lastProfileName = ""
+    private var connectStartedAt = 0L
 
     /**
-     * Копирует встроенные geo-правила в рабочий каталог sing-box.
-     * Профиль ссылается на них как на локальные rule-set, поэтому при
-     * запуске VPN сеть для загрузки правил не нужна.
+     * Профиль мог быть сохранён со старым доменом. Выравниваем хост туннеля
+     * под текущий remoteURL и пинним IPv4 даже тогда, когда сетевой fetch
+     * подписки не удался (оператор режет запрос или домен).
      */
-    private suspend fun ensureRuleSets() = withContext(Dispatchers.IO) {
-        runCatching {
-            val base = service.getExternalFilesDir(null) ?: return@runCatching
-            val dir = File(base, "rules").also { it.mkdirs() }
-            val names = service.assets.list("rules") ?: return@runCatching
-            for (name in names) {
-                val target = File(dir, name)
-                service.assets.open("rules/$name").use { input ->
-                    val bytes = input.readBytes()
-                    if (!target.exists() || target.length() != bytes.size.toLong()) {
-                        target.writeBytes(bytes)
-                    }
-                }
-            }
-        }.onFailure {
-            Log.w(TAG, "ensureRuleSets: ${it.message}")
-        }
+    private fun loadPreparedContent(path: String, remoteUrl: String): String {
+        val raw = File(path).readText()
+        if (raw.isBlank()) return raw
+        val host = runCatching { Uri.parse(remoteUrl).host }.getOrNull()
+        return ProfileEndpoint.pinServerAddress(ProfileEndpoint.realignHost(raw, host))
     }
 
     private suspend fun startService() {
         try {
+            // Профиль мог устареть (смена сервера, порта, правил). Готовим его
+            // до чтения конфига, но строго ограниченно: никаких зависаний.
+            runCatching {
+                withTimeoutOrNull(15_000) { UpdateProfileWork.prepareSelectedProfile() }
+            }
+
             val selectedProfileId = Settings.selectedProfile
             if (selectedProfileId == -1L) {
                 stopAndAlert(Alert.EmptyConfiguration)
@@ -169,23 +165,19 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 return
             }
 
-            val content = File(profile.typed.path).readText()
+            val content = loadPreparedContent(profile.typed.path, profile.typed.remoteURL)
             if (content.isBlank()) {
                 stopAndAlert(Alert.EmptyConfiguration)
                 return
             }
 
             lastProfileName = profile.name
+            val healthProxy = ProxyHealth.parse(content)
             withContext(Dispatchers.Main) {
                 notification.show(lastProfileName, R.string.status_starting)
             }
 
             DefaultNetworkMonitor.start()
-
-            // Правила режима «В России» лежат в APK и копируются локально:
-            // иначе sing-box скачивает ~120 КБ при каждом старте, и включение
-            // VPN ждёт сеть (до 30-40 секунд на мобильной сети).
-            ensureRuleSets()
 
             try {
                 commandServer.startOrReloadService(
@@ -214,11 +206,26 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             }
 
             // Прогреваем прокси-соединение и DNS до того, как покажем «Подключено».
-            // Иначе первые запросы Telegram/YouTube висят, пока sing-box
-            // устанавливает TLS/WS и прогревает маршрут. Ограничиваем прогрев,
-            // чтобы он сам не задерживал подключение.
-            withTimeoutOrNull(6_000) {
-                warmUpProxy()
+            // Пока реальный запрос через прокси не прошёл, кнопка остаётся
+            // жёлтой «Подключение»: зелёный статус не должен опережать трафик.
+            // Обычно это занимает несколько секунд; на плохой сети даём запас.
+            val warmed = withTimeoutOrNull(30_000) {
+                warmUpProxy(healthProxy)
+            } ?: false
+            android.util.Log.d(
+                "AshKeyUi",
+                "warmUp result=$warmed healthInbound=${healthProxy != null}",
+            )
+            if (!warmed) {
+                stopAndAlert(Alert.StartService, "sing-box: proxy is not ready")
+                return
+            }
+
+            // Не показываем зелёный раньше, чем пользователь увидит сам факт
+            // подключения: на холодном старте WS/TLS занимает несколько секунд.
+            val elapsed = SystemClock.elapsedRealtime() - connectStartedAt
+            if (elapsed < 5_000) {
+                delay(5_000 - elapsed)
             }
 
             status.postValue(Status.Started)
@@ -247,19 +254,26 @@ class BoxService(private val service: Service, private val platformInterface: Pl
      * чтобы первые запросы приложений не ждали установки соединения.
      * Ошибки игнорируем — подключение всё равно должно состояться.
      */
-    private suspend fun warmUpProxy() = withContext(Dispatchers.IO) {
-        repeat(3) {
-            val ok = runCatching {
-                val client = Libbox.newStandaloneCommandClient()
-                try {
-                    client.urlTest("proxy")
-                } finally {
-                    client.disconnect()
-                }
-            }.isSuccess
-            if (ok) return@withContext
-            delay(400)
+    private suspend fun warmUpProxy(healthProxy: HealthProxy?): Boolean = withContext(Dispatchers.IO) {
+        var warmed = false
+        while (!warmed) {
+            warmed = if (healthProxy != null) {
+                ProxyHealth.isHealthy(healthProxy)
+            } else {
+                runCatching {
+                    val client = Libbox.newStandaloneCommandClient()
+                    try {
+                        client.urlTest("proxy")
+                    } finally {
+                        client.disconnect()
+                    }
+                }.isSuccess
+            }
+            if (!warmed) {
+                delay(500)
+            }
         }
+        warmed
     }
 
     override fun serviceStop() {
@@ -292,7 +306,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
             return
         }
 
-        val content = File(profile.typed.path).readText()
+        val content = loadPreparedContent(profile.typed.path, profile.typed.remoteURL)
         if (content.isBlank()) {
             stopAndAlert(Alert.EmptyConfiguration)
             return
@@ -417,6 +431,7 @@ class BoxService(private val service: Service, private val platformInterface: Pl
     internal fun onStartCommand(): Int {
         if (status.value != Status.Stopped) return Service.START_NOT_STICKY
         status.value = Status.Starting
+        connectStartedAt = SystemClock.elapsedRealtime()
         notification.show(lastProfileName, R.string.status_starting)
 
         if (!receiverRegistered) {

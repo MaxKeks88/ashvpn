@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.BuildConfig
+import io.nekohasekai.sfa.ash.ProfileEndpoint
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.database.TypedProfile
@@ -87,26 +88,56 @@ class UpdateProfileWork {
             }
         }
 
+        /**
+         * Перед запуском службы: миграция адресов и загрузка профиля только через
+         * SystemHTTP. libbox-клиент не используем — на мобильной сети он может
+         * зависнуть на неограниченный таймаут, и служба не стартует.
+         */
+        suspend fun prepareSelectedProfile() {
+            runCatching { migrateRemoteUrls() }
+            val profile = ProfileManager.get(Settings.selectedProfile) ?: return
+            if (profile.typed.type != TypedProfile.Type.Remote) return
+            val url = profile.typed.remoteURL
+            if (url.isBlank()) return
+            val content = runCatching {
+                withTimeoutOrNull(12_000) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        SystemHTTP.getString(url)
+                    }
+                }
+            }.onFailure {
+                Log.w(TAG, "prepare fetch failed: ${it.javaClass.simpleName}: ${it.message}")
+            }.getOrNull()
+            if (content.isNullOrBlank()) {
+                Log.w(TAG, "prepare: no profile from ${android.net.Uri.parse(url).host}, use cached")
+                return
+            }
+            val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+            val aligned = ProfileEndpoint.realignHost(content, host)
+            val pinned = ProfileEndpoint.pinServerAddress(aligned)
+            runCatching { Libbox.checkConfig(pinned) }.onFailure {
+                Log.w(TAG, "prepared profile invalid: ${it.javaClass.simpleName}: ${it.message}")
+            }.getOrNull() ?: return
+            runCatching {
+                File(profile.typed.path).writeText(pinned)
+                profile.typed.lastUpdated = Date()
+                ProfileManager.update(profile)
+            }
+        }
+
         private suspend fun migrateRemoteUrls(): Boolean {
             var changed = false
+            val base = BuildConfig.SUB_BASE.trimEnd('/')
             val profiles =
                 ProfileManager.list().filter { it.typed.type == TypedProfile.Type.Remote }
             for (profile in profiles) {
                 val oldUrl = profile.typed.remoteURL
-                val newUrl =
-                    oldUrl.replace(
-                        "://2-56-125-91.sslip.io:8443",
-                        "://2-56-125-91.sslip.io",
-                    )
-                val urlChanged = newUrl != oldUrl
-                if (urlChanged) {
+                val path = oldUrl.substringAfter("/mode/", "")
+                if (path.isEmpty()) continue
+                val newUrl = "$base/mode/$path"
+                if (newUrl != oldUrl) {
                     profile.typed.remoteURL = newUrl
                     ProfileManager.update(profile)
-                }
-                val fileHasOldPort = runCatching {
-                    File(profile.typed.path).readText().contains("\"server_port\": 8443")
-                }.getOrDefault(false)
-                if (urlChanged || fileHasOldPort) {
                     changed = true
                 }
             }
@@ -135,15 +166,20 @@ class UpdateProfileWork {
                     }
                 }
                 try {
+                    val url = profile.typed.remoteURL
                     val content = runCatching {
-                        SystemHTTP.getString(profile.typed.remoteURL)
+                        SystemHTTP.getString(url)
                     }.getOrElse {
-                        HTTPClient().use { client -> client.getString(profile.typed.remoteURL) }
+                        HTTPClient().use { client -> client.getString(url) }
                     }
-                    Libbox.checkConfig(content)
+                    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+                    val prepared = ProfileEndpoint.pinServerAddress(
+                        ProfileEndpoint.realignHost(content, host),
+                    )
+                    Libbox.checkConfig(prepared)
                     val file = File(profile.typed.path)
-                    if (file.readText() != content) {
-                        file.writeText(content)
+                    if (file.readText() != prepared) {
+                        file.writeText(prepared)
                         if (profile.id == selectedProfile) {
                             selectedProfileUpdated = true
                         }

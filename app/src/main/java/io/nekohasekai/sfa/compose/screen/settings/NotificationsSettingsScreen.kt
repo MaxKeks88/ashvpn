@@ -196,7 +196,7 @@ fun NotificationsSettingsScreen(
         }
         val intent = if (batteryIgnored) {
             // Приложение не может само снять своё исключение — открываем системный
-            // список, где пользователь отключает оптимизацию для AshVPN.
+            // список, где пользователь отключает оптимизацию для LinkPath.
             Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         } else {
             Intent(
@@ -221,7 +221,7 @@ fun NotificationsSettingsScreen(
         val icon = Icon.createWithResource(context, R.mipmap.ic_launcher)
         manager.requestAddTileService(
             component,
-            "AshVPN",
+            "LinkPath",
             icon,
             context.mainExecutor,
         ) { result ->
@@ -368,7 +368,7 @@ fun NotificationsSettingsScreen(
             text = {
                 Text(
                     "Опустите шторку уведомлений, нажмите «Изменить» (карандаш) " +
-                        "и перетащите «AshVPN» в быстрые настройки.",
+                        "и перетащите «LinkPath» в быстрые настройки.",
                 )
             },
             confirmButton = {
@@ -387,7 +387,7 @@ fun NotificationsSettingsScreen(
                 Text(
                     "Android требует показывать служебное уведомление, пока VPN подключён, " +
                         "и приложение не может убрать его само. Полностью скрыть можно " +
-                        "в настройках системы: отключите уведомления AshVPN.",
+                        "в настройках системы: отключите уведомления LinkPath.",
                 )
             },
             confirmButton = {
@@ -414,7 +414,7 @@ fun NotificationsSettingsScreen(
             title = { Text("Уведомления запрещены") },
             text = {
                 Text(
-                    "Уведомления AshVPN отключены в системе. Включите их в настройках " +
+                    "Уведомления LinkPath отключены в системе. Включите их в настройках " +
                         "системы, чтобы видеть состояние VPN в шторке.",
                 )
             },

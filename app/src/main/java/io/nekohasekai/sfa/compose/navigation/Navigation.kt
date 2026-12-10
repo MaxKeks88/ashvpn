@@ -20,6 +20,7 @@ import io.nekohasekai.sfa.compose.screen.dashboard.DashboardViewModel
 import io.nekohasekai.sfa.compose.screen.dashboard.GroupsCard
 import io.nekohasekai.sfa.compose.screen.dashboard.groups.GroupsViewModel
 import io.nekohasekai.sfa.compose.screen.home.HomeScreen
+import io.nekohasekai.sfa.compose.screen.key.MyKeyScreen
 import io.nekohasekai.sfa.compose.screen.log.HookLogScreen
 import io.nekohasekai.sfa.compose.screen.log.LogScreen
 import io.nekohasekai.sfa.compose.screen.log.LogViewModel
@@ -640,6 +641,16 @@ fun NavHost(
             popExitTransition = slideOutToRight,
         ) {
             UpdatesSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = "settings/key",
+            enterTransition = slideInFromRight,
+            exitTransition = slideOutToLeft,
+            popEnterTransition = slideInFromLeft,
+            popExitTransition = slideOutToRight,
+        ) {
+            MyKeyScreen(navController = navController)
         }
 
         composable(

@@ -142,10 +142,13 @@ import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.LocalTopBarController
 import io.nekohasekai.sfa.compose.topbar.TopBarController
 import io.nekohasekai.sfa.compose.topbar.TopBarEntry
+import io.nekohasekai.sfa.ash.AshKeyStore
+import io.nekohasekai.sfa.compose.screen.key.KeyOnboardingScreen
 import io.nekohasekai.sfa.constant.Action
 import io.nekohasekai.sfa.constant.Alert
 import io.nekohasekai.sfa.constant.ServiceMode
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
 import io.nekohasekai.sfa.ktx.hasPermission
 import io.nekohasekai.sfa.ktx.launchCustomTab
@@ -249,7 +252,7 @@ class MainActivity :
             connection.reconnect()
             RemoteControlManager.restore()
 
-            if (false) { // апдейты через GitHub отключены в AshVPN
+            if (false) { // апдейты через GitHub отключены в LinkPath
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val updateInfo = Vendor.checkUpdateAsync()
@@ -791,6 +794,16 @@ class MainActivity :
         }
         val dashboardUiState by dashboardViewModel.uiState.collectAsState()
 
+        // Первый запуск без ключа и без профилей: показываем экран ввода ключа.
+        var needsKeySetup by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            val hasKey = AshKeyStore.loadKey() != null
+            val hasProfiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ProfileManager.list().isNotEmpty()
+            }
+            needsKeySetup = !hasKey && !hasProfiles && !pendingStartVpn
+        }
+
         LaunchedEffect(currentServiceStatus) {
             dashboardViewModel.updateServiceStatus(currentServiceStatus)
         }
@@ -1229,6 +1242,13 @@ class MainActivity :
                                 )
                             }
                         }
+                    }
+
+                    if (needsKeySetup) {
+                        KeyOnboardingScreen(
+                            onActivated = { needsKeySetup = false },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }

@@ -245,7 +245,11 @@ class ProfileImportHandler(private val context: Context) {
         return ImportResult.Success(profile)
     }
 
-    private suspend fun importRemoteProfile(name: String, url: String): ImportResult {
+    suspend fun importRemoteProfile(
+        name: String,
+        url: String,
+        content: String? = null,
+    ): ImportResult {
         val typedProfile =
             TypedProfile().apply {
                 type = TypedProfile.Type.Remote
@@ -260,11 +264,12 @@ class ProfileImportHandler(private val context: Context) {
                 userOrder = ProfileManager.nextOrder()
             }
 
-        // Create empty config file for remote profile
+        // Create config file for remote profile; a freshly activated key already
+        // has the subscription content, so the profile is usable immediately.
         val fileID = ProfileManager.nextFileID()
         val configDirectory = File(context.filesDir, "configs").also { it.mkdirs() }
         val configFile = File(configDirectory, "$fileID.json")
-        configFile.writeText("{}")
+        configFile.writeText(content ?: "{}")
         typedProfile.path = configFile.path
 
         // Create profile in database and select it

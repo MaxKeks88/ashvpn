@@ -2,7 +2,7 @@ param(
     [string]$Task = "assembleOtherDebug"
 )
 
-# Сборка AshVPN на Windows.
+# Сборка LinkPath на Windows.
 # Скрипт сам обходит две типичные проблемы:
 #   1) AGP не принимает путь с кириллицей («Мой диск») — создаётся ASCII-джанкшен;
 #   2) build-каталоги выносятся из Google Drive, чтобы не синхронизировать гигабайты.

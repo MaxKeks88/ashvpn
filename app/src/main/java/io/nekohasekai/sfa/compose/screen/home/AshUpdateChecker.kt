@@ -34,7 +34,7 @@ data class AshUpdate(
  * выбирается версия новее.
  */
 object AshUpdateChecker {
-    private const val REPOSITORY = "MaxKeks88/ashvpn"
+    private const val REPOSITORY = "MaxKeks88/linkpath"
     private const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPOSITORY/releases/latest"
     private val SERVER_UPDATE_URL = "${BuildConfig.SUB_BASE}/update.json"
 
@@ -87,7 +87,7 @@ object AshUpdateChecker {
             listOfNotNull(
                 info.apkUrl.takeIf { it.isNotBlank() },
                 // Если зеркало не ответит, пробуем тот же файл в GitHub Releases.
-                "https://github.com/$REPOSITORY/releases/download/v$version/AshVPN-$version-universal.apk",
+                "https://github.com/$REPOSITORY/releases/download/v$version/LinkPath-$version-universal.apk",
             ),
             assetName = "server",
             sha256 = info.sha256?.takeIf { it.isNotBlank() },
@@ -109,7 +109,7 @@ object AshUpdateChecker {
             listOfNotNull(
                 asset?.apiUrl?.takeIf { it.isNotBlank() } ?: asset?.browserDownloadUrl,
                 // Если GitHub-ассет не скачается, пробуем зеркало на нашем сервере.
-                "${BuildConfig.SUB_BASE}/apk/AshVPN-$version-universal.apk",
+                "${BuildConfig.SUB_BASE}/apk/LinkPath-$version-universal.apk",
             ),
             assetName = asset?.name,
             sha256 = null,

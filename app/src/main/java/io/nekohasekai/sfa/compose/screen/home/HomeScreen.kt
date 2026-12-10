@@ -226,7 +226,7 @@ fun HomeScreen(
             pendingInstall = file
             Toast.makeText(
                 context,
-                "Разрешите установку приложений для AshVPN",
+                "Разрешите установку приложений для LinkPath",
                 Toast.LENGTH_LONG,
             ).show()
             runCatching {

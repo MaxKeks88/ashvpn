@@ -52,7 +52,7 @@ fun AppInfoScreen(navController: NavController) {
         SettingsCard {
             ListItem(
                 headlineContent = {
-                    Text("AshVPN", style = MaterialTheme.typography.titleMedium)
+                    Text("LinkPath", style = MaterialTheme.typography.titleMedium)
                 },
                 supportingContent = {
                     Text("Версия ${BuildConfig.VERSION_NAME}")
