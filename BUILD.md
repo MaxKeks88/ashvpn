@@ -15,7 +15,7 @@ Android Gradle Plugin отказывается собирать проект, е
 («Мой диск»). Скрипт создаёт ASCII-ссылку:
 
 ```
-C:\dev\sfa  →  C:\Users\HomePC\Мой диск\VPN\app\sfa
+C:\dev\sfa  →  C:\Users\HomePC\Мой диск\LinkPath\app\sfa
 ```
 
 Файлы физически лежат в Google Drive, Gradle видит путь `C:\dev\sfa`.
