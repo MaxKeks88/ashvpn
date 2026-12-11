@@ -209,48 +209,28 @@ fun HomeScreen(
     }
 
     val openRelease: (String) -> Unit = { url ->
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
+        AshUpdater.openRelease(context, url)
     }
 
     val launchInstaller: (File) -> Boolean = { file ->
-        runCatching {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.cache", file)
-            val intent =
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            context.startActivity(intent)
-            true
-        }.getOrElse {
+        val ok = AshUpdater.launchInstaller(context, file)
+        if (!ok) {
             Toast.makeText(context, "Не удалось открыть установщик", Toast.LENGTH_LONG).show()
-            false
         }
+        ok
     }
 
     val installApk: (File) -> Unit = { file ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
+        if (AshUpdater.canInstall(context)) {
+            launchInstaller(file)
+        } else {
             pendingInstall = file
             Toast.makeText(
                 context,
                 "Разрешите установку приложений для LinkPath",
                 Toast.LENGTH_LONG,
             ).show()
-            runCatching {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}"),
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }.onFailure {
+            if (!AshUpdater.openInstallPermission(context)) {
                 pendingInstall = null
                 Toast.makeText(
                     context,
@@ -258,8 +238,6 @@ fun HomeScreen(
                     Toast.LENGTH_LONG,
                 ).show()
             }
-        } else {
-            launchInstaller(file)
         }
     }
 
@@ -326,14 +304,10 @@ fun HomeScreen(
                 downloadProgress = null
                 scope.launch {
                     try {
-                        val dir = File(context.cacheDir, "updates")
                         val file =
-                            AshApkDownloader.download(
-                                urls = available.downloadUrls,
-                                token = BuildConfig.GITHUB_TOKEN,
-                                destination = File(dir, "update.apk"),
-                                sha256 = available.sha256,
-                            ) { progress -> downloadProgress = progress }
+                            AshUpdater.download(context, available) { progress ->
+                                downloadProgress = progress
+                            }
                         downloadedFile = file
                         downloadingUpdate = false
                         // Даём интерфейсу скрыть прогресс и только потом
