@@ -33,6 +33,7 @@ object AshKeyStore {
     private const val FIELD_KEY = "key_cipher"
     private const val FIELD_DEVICE = "device_id"
     private const val FIELD_EXPIRES = "expires_at"
+    private const val FIELD_ACTIVE_EXPIRES = "active_expires_at"
     private const val FIELD_STATUS = "status"
     private const val FIELD_CHECKED = "checked_at"
     private const val FIELD_TRIAL_EXPIRES = "trial_expires_at"
@@ -68,6 +69,7 @@ object AshKeyStore {
         prefs.edit()
             .remove(FIELD_KEY)
             .remove(FIELD_EXPIRES)
+            .remove(FIELD_ACTIVE_EXPIRES)
             .remove(FIELD_STATUS)
             .remove(FIELD_CHECKED)
             .remove(FIELD_TRIAL_EXPIRES)
@@ -78,6 +80,7 @@ object AshKeyStore {
     suspend fun saveMeta(expiresAt: Long, status: String) = withContext(Dispatchers.IO) {
         prefs.edit()
             .putLong(FIELD_EXPIRES, expiresAt)
+            .putLong(FIELD_ACTIVE_EXPIRES, expiresAt)
             .putString(FIELD_STATUS, status)
             .putLong(FIELD_CHECKED, System.currentTimeMillis())
             .remove(FIELD_TRIAL_EXPIRES)
@@ -90,6 +93,7 @@ object AshKeyStore {
         withContext(Dispatchers.IO) {
             prefs.edit()
                 .putLong(FIELD_TRIAL_EXPIRES, expiresAt)
+                .putLong(FIELD_ACTIVE_EXPIRES, expiresAt)
                 .putString(FIELD_TRIAL_STATUS, status)
                 .putLong(FIELD_CHECKED, System.currentTimeMillis())
                 .apply()
@@ -102,6 +106,16 @@ object AshKeyStore {
     fun isTrial(): Boolean = trialExpiresAt() > 0L
 
     fun expiresAt(): Long = prefs.getLong(FIELD_EXPIRES, 0L)
+
+    /**
+     * Действующий срок подписки — тот, что сервер сообщил последним
+     * (ключ или пробный период). Не смешивается со старым значением второго типа.
+     */
+    fun activeExpiresAt(): Long {
+        val active = prefs.getLong(FIELD_ACTIVE_EXPIRES, 0L)
+        if (active > 0L) return active
+        return maxOf(expiresAt(), trialExpiresAt())
+    }
 
     fun status(): String = prefs.getString(FIELD_STATUS, "") ?: ""
 

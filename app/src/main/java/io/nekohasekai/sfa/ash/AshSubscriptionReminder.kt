@@ -31,11 +31,12 @@ object AshSubscriptionReminder {
 
     /** Текущее состояние или null, если подписки ещё нет. */
     fun current(now: Long = System.currentTimeMillis()): State? {
+        val expiresAt = AshKeyStore.activeExpiresAt()
+        if (expiresAt <= 0L) return null
+
         val keyExpiry = AshKeyStore.expiresAt()
         val trialExpiry = AshKeyStore.trialExpiresAt()
         val useTrial = trialExpiry > keyExpiry
-        val expiresAt = if (useTrial) trialExpiry else keyExpiry
-        if (expiresAt <= 0L) return null
 
         val remainingMs = expiresAt * 1000 - now
         val daysLeft =
