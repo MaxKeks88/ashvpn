@@ -19,7 +19,11 @@ object AshKeyApi {
         val daysLeft: Int,
         val subscriptionUrl: String,
         val usedTraffic: Long,
+        val trial: Boolean = false,
     )
+
+    /** Настройки пробного периода с сервера. */
+    data class TrialConfig(val enabled: Boolean, val days: Int)
 
     sealed interface Result {
         data class Ok(val info: KeyInfo) : Result
@@ -36,15 +40,36 @@ object AshKeyApi {
     suspend fun unbind(key: String, deviceId: String): Result =
         call("/unbind", key, deviceId)
 
+    suspend fun trial(deviceId: String): Result =
+        call("/trial", null, deviceId)
+
+    suspend fun trialConfig(): TrialConfig? = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL("$BASE_URL/health").openConnection() as HttpURLConnection
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 5_000
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(text)
+            TrialConfig(
+                enabled = json.optBoolean("trial_enabled", false),
+                days = json.optInt("trial_days", 0),
+            )
+        } catch (e: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private suspend fun call(
         path: String,
-        key: String,
+        key: String?,
         deviceId: String,
     ): Result = withContext(Dispatchers.IO) {
-        val payload = JSONObject()
-            .put("key", key)
-            .put("device_id", deviceId)
-            .toString()
+        val payloadObject = JSONObject().put("device_id", deviceId)
+        if (key != null) payloadObject.put("key", key)
+        val payload = payloadObject.toString()
         var connection: HttpURLConnection? = null
         try {
             connection = URL(BASE_URL + path).openConnection() as HttpURLConnection
@@ -69,6 +94,7 @@ object AshKeyApi {
                         daysLeft = json.optInt("days_left", 0),
                         subscriptionUrl = json.optString("subscription_url", ""),
                         usedTraffic = json.optLong("used_traffic", 0L),
+                        trial = json.optBoolean("trial", false),
                     ),
                 )
             } else {

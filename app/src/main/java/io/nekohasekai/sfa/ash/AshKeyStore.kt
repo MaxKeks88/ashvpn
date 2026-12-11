@@ -35,6 +35,8 @@ object AshKeyStore {
     private const val FIELD_EXPIRES = "expires_at"
     private const val FIELD_STATUS = "status"
     private const val FIELD_CHECKED = "checked_at"
+    private const val FIELD_TRIAL_EXPIRES = "trial_expires_at"
+    private const val FIELD_TRIAL_STATUS = "trial_status"
 
     private val prefs by lazy {
         Application.application.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -68,6 +70,8 @@ object AshKeyStore {
             .remove(FIELD_EXPIRES)
             .remove(FIELD_STATUS)
             .remove(FIELD_CHECKED)
+            .remove(FIELD_TRIAL_EXPIRES)
+            .remove(FIELD_TRIAL_STATUS)
             .apply()
     }
 
@@ -76,8 +80,26 @@ object AshKeyStore {
             .putLong(FIELD_EXPIRES, expiresAt)
             .putString(FIELD_STATUS, status)
             .putLong(FIELD_CHECKED, System.currentTimeMillis())
+            .remove(FIELD_TRIAL_EXPIRES)
+            .remove(FIELD_TRIAL_STATUS)
             .apply()
     }
+
+    /** Пробный период: срок и статус. Пробный период не привязан к короткому ключу. */
+    suspend fun saveTrial(expiresAt: Long, status: String = "active") =
+        withContext(Dispatchers.IO) {
+            prefs.edit()
+                .putLong(FIELD_TRIAL_EXPIRES, expiresAt)
+                .putString(FIELD_TRIAL_STATUS, status)
+                .putLong(FIELD_CHECKED, System.currentTimeMillis())
+                .apply()
+        }
+
+    fun trialExpiresAt(): Long = prefs.getLong(FIELD_TRIAL_EXPIRES, 0L)
+
+    fun trialStatus(): String = prefs.getString(FIELD_TRIAL_STATUS, "") ?: ""
+
+    fun isTrial(): Boolean = trialExpiresAt() > 0L
 
     fun expiresAt(): Long = prefs.getLong(FIELD_EXPIRES, 0L)
 

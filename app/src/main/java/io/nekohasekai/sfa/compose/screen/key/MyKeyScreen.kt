@@ -45,6 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.ash.AshKeyApi
 import io.nekohasekai.sfa.ash.AshKeyStore
+import io.nekohasekai.sfa.ash.AshTrial
 import io.nekohasekai.sfa.compose.screen.settings.SettingsCard
 import io.nekohasekai.sfa.compose.screen.settings.SettingsPage
 import io.nekohasekai.sfa.compose.theme.LocalAshPalette
@@ -65,6 +66,8 @@ fun MyKeyScreen(navController: NavController) {
     var expiresAt by remember { mutableLongStateOf(AshKeyStore.expiresAt()) }
     var daysLeft by remember { mutableIntStateOf(-1) }
     var status by remember { mutableStateOf(AshKeyStore.status()) }
+    var trialExpiresAt by remember { mutableLongStateOf(AshKeyStore.trialExpiresAt()) }
+    var trialDaysLeft by remember { mutableIntStateOf(daysUntil(AshKeyStore.trialExpiresAt())) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmUnbind by remember { mutableStateOf(false) }
@@ -72,11 +75,32 @@ fun MyKeyScreen(navController: NavController) {
 
     LaunchedEffect(Unit) {
         key = AshKeyStore.loadKey()
+        trialExpiresAt = AshKeyStore.trialExpiresAt()
+        trialDaysLeft = daysUntil(trialExpiresAt)
     }
 
     fun refreshStatus() {
-        val current = key ?: return
         if (busy) return
+        val current = key
+        if (current == null) {
+            if (trialExpiresAt <= 0L) return
+            busy = true
+            message = null
+            scope.launch {
+                when (val result = AshKeyApi.trial(AshTrial.trialId(context))) {
+                    is AshKeyApi.Result.Ok -> {
+                        trialExpiresAt = result.info.expiresAt
+                        trialDaysLeft = daysUntil(result.info.expiresAt)
+                        AshKeyStore.saveTrial(result.info.expiresAt, result.info.status)
+                        message = "Статус обновлён"
+                    }
+
+                    is AshKeyApi.Result.Failure -> message = result.message
+                }
+                busy = false
+            }
+            return
+        }
         busy = true
         message = null
         scope.launch {
@@ -121,7 +145,8 @@ fun MyKeyScreen(navController: NavController) {
                     )
                     Spacer(Modifier.size(10.dp))
                     Text(
-                        text = key?.let(::maskKey) ?: "Ключ не активирован",
+                        text = key?.let(::maskKey)
+                            ?: if (trialExpiresAt > 0L) "Пробный период" else "Ключ не активирован",
                         color = palette.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -130,7 +155,28 @@ fun MyKeyScreen(navController: NavController) {
 
                 Spacer(Modifier.height(12.dp))
 
-                if (expiresAt > 0L) {
+                if (key == null && trialExpiresAt > 0L) {
+                    Text(
+                        text = "Действует до " + formatDate(trialExpiresAt),
+                        color = palette.textMuted,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        text = if (trialDaysLeft > 0) {
+                            "Осталось дней: $trialDaysLeft"
+                        } else {
+                            "Пробный период закончился"
+                        },
+                        color = palette.textMuted,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Статус: Пробный период",
+                        color = palette.textMuted,
+                        fontSize = 14.sp,
+                    )
+                } else if (expiresAt > 0L) {
                     Text(
                         text = "Действует до " + formatDate(expiresAt),
                         color = palette.textMuted,
@@ -153,7 +199,7 @@ fun MyKeyScreen(navController: NavController) {
                     )
                 }
 
-                if (status.isNotBlank()) {
+                if (status.isNotBlank() && !(key == null && trialExpiresAt > 0L)) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "Статус: " + statusLabel(status),
@@ -173,7 +219,7 @@ fun MyKeyScreen(navController: NavController) {
             Column(Modifier.padding(12.dp)) {
                 Button(
                     onClick = { refreshStatus() },
-                    enabled = key != null && !busy,
+                    enabled = (key != null || trialExpiresAt > 0L) && !busy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accentContainer,
                         contentColor = palette.onAccentContainer,
@@ -311,4 +357,11 @@ private fun statusLabel(status: String): String = when (status.lowercase()) {
     "disabled" -> "отключён"
     "limited" -> "лимит исчерпан"
     else -> status
+}
+
+/** Остаток пробного периода в днях (округление вверх, как на сервере). */
+private fun daysUntil(expiresAtSeconds: Long): Int {
+    val remaining = expiresAtSeconds * 1000 - System.currentTimeMillis()
+    if (remaining <= 0) return 0
+    return ((remaining + 86_399_999L) / 86_400_000L).toInt()
 }
