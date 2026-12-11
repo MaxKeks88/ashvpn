@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -137,6 +139,7 @@ private val SurfaceVariantTone: Color
 private val TextPrimary: Color
     @Composable get() = LocalAshPalette.current.textPrimary
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     serviceStatus: Status,
@@ -343,18 +346,6 @@ fun HomeScreen(
         }
     }
 
-    val selectedIsRu = uiState.selectedProfileName == Profiles.RU
-    val ruProfile = uiState.profiles.find { it.name == Profiles.RU }
-    val worldProfile = uiState.profiles.find { it.name == Profiles.WORLD }
-    val targetProfile = if (selectedIsRu) worldProfile else ruProfile
-    val modeReady = targetProfile != null
-
-    val switchMode: () -> Unit = {
-        if (targetProfile != null && !uiState.isLoading) {
-            viewModel.selectProfile(targetProfile.id)
-        }
-    }
-
     val toggleService: () -> Unit = {
         when (serviceStatus) {
             Status.Stopped, Status.Started -> viewModel.toggleService()
@@ -397,6 +388,40 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (update != null) {
+                    val blink = rememberInfiniteTransition(label = "updateBlink")
+                    val blinkAlpha by blink.animateFloat(
+                        initialValue = 0.35f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                        label = "updateBlinkAlpha",
+                    )
+                    Surface(
+                        onClick = { startUpdate() },
+                        shape = RoundedCornerShape(50),
+                        color = Gold.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, Gold.copy(alpha = 0.55f * blinkAlpha)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SystemUpdateAlt,
+                                contentDescription = null,
+                                tint = Gold.copy(alpha = blinkAlpha),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Обновить",
+                                color = Gold.copy(alpha = blinkAlpha),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onOpenSettings) {
                     Icon(
@@ -498,46 +523,34 @@ fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                Row(
+                Surface(
+                    onClick = { showProblemReport = true },
+                    shape = RoundedCornerShape(50),
+                    color = SurfaceTone,
+                    border = BorderStroke(1.dp, Teal.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedActionButton(
-                        text = "Сообщить о проблеме",
-                        icon = Icons.Outlined.ChatBubbleOutline,
-                        modifier = Modifier.weight(1f),
-                        onClick = { showProblemReport = true },
-                    )
-                    val hasDownloadedApk = downloadedFile?.exists() == true
-                    OutlinedActionButton(
-                        text =
-                        when {
-                            downloadingUpdate -> "Скачивание ${((downloadProgress ?: 0f) * 100).toInt()}%"
-                            hasDownloadedApk -> "Установить"
-                            update != null -> "Обновить"
-                            else -> "Проверить обновление"
-                        },
-                        icon =
-                        if (update != null || hasDownloadedApk) {
-                            Icons.Outlined.SystemUpdateAlt
-                        } else {
-                            Icons.Outlined.Refresh
-                        },
-                        modifier = Modifier.weight(1f),
-                        busy = checkingUpdate || downloadingUpdate,
-                        highlighted = update != null || hasDownloadedApk,
-                        onClick = startUpdate,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = Teal,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Если у вас появились проблемы — сообщите о них. " +
+                                "Поддержка LinkPath всегда на связи: нажмите здесь.",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                        )
+                    }
                 }
-
-                Spacer(Modifier.height(12.dp))
-
-                ModeButton(
-                    selectedIsRu = selectedIsRu,
-                    ready = modeReady,
-                    loading = uiState.isLoading,
-                    onClick = switchMode,
-                )
 
                 Spacer(Modifier.height(8.dp))
             }
