@@ -5,17 +5,18 @@ import android.provider.Settings
 import java.security.MessageDigest
 
 /**
- * Идентификатор устройства для пробного периода.
+ * Стабильный идентификатор устройства (для подписки и пробного периода).
  *
  * ANDROID_ID не меняется при переустановке приложения и очистке его данных
- * (на Android 8+ он привязан к ключу подписи и пользователю), поэтому повторная
- * установка не даёт новый пробный период. Сброс к заводским настройкам или
- * другое устройство дают новый идентификатор — это ожидаемо.
+ * (на Android 8+ он привязан к ключу подписи и пользователю), поэтому
+ * повторная установка не даёт новый пробный период и не теряет подписку.
+ * Сброс к заводским настройкам или другое устройство дают новый ID.
  */
-object AshTrial {
+object AshDevice {
+    // Соль оставлена прежней, чтобы уже выданные пробные периоды не сбросились.
     private const val SALT = "linkpath-trial-v1"
 
-    fun trialId(context: Context): String {
+    fun id(context: Context): String {
         val androidId = runCatching {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
         }.getOrNull().orEmpty()

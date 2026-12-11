@@ -90,7 +90,7 @@ class SetupActivity : ComponentActivity() {
             }
             setContent {
                 Theme {
-                    var stage by remember { mutableStateOf(SetupStage.Loading) }
+                    var stage by remember { mutableStateOf(SetupStage.Offer) }
                     var trialDays by remember { mutableIntStateOf(5) }
                     var busy by remember { mutableStateOf(false) }
                     var message by remember { mutableStateOf<String?>(null) }
@@ -99,14 +99,18 @@ class SetupActivity : ComponentActivity() {
                     val context = this@SetupActivity
 
                     LaunchedEffect(Unit) {
-                        val config = withContext(Dispatchers.IO) { AshKeyApi.trialConfig() }
+                        // После переустановки подписка устройства восстанавливается
+                        // без ключа; иначе предлагаем пробный период.
+                        val restored = AshActivation.restoreDevice(context)
+                        if (restored is AshActivation.Outcome.Success) {
+                            stage = SetupStage.Guide
+                        }
+                        val config = AshKeyApi.trialConfig()
                         if (config != null) {
                             trialDays = config.days.coerceAtLeast(1)
-                            stage = if (config.enabled) SetupStage.Offer else SetupStage.Key
-                        } else {
-                            // Сервер недоступен — показываем оффер, ошибку покажем
-                            // при нажатии. Ключ можно ввести всегда.
-                            stage = SetupStage.Offer
+                            if (!config.enabled && stage == SetupStage.Offer) {
+                                stage = SetupStage.Key
+                            }
                         }
                     }
 

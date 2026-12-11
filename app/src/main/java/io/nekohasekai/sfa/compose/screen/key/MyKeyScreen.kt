@@ -45,7 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
 import io.nekohasekai.sfa.ash.AshKeyApi
 import io.nekohasekai.sfa.ash.AshKeyStore
-import io.nekohasekai.sfa.ash.AshTrial
+import io.nekohasekai.sfa.ash.AshSubscription
 import io.nekohasekai.sfa.compose.screen.settings.SettingsCard
 import io.nekohasekai.sfa.compose.screen.settings.SettingsPage
 import io.nekohasekai.sfa.compose.theme.LocalAshPalette
@@ -69,54 +69,43 @@ fun MyKeyScreen(navController: NavController) {
     var trialExpiresAt by remember { mutableLongStateOf(AshKeyStore.trialExpiresAt()) }
     var trialDaysLeft by remember { mutableIntStateOf(daysUntil(AshKeyStore.trialExpiresAt())) }
     var busy by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmUnbind by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        key = AshKeyStore.loadKey()
-        trialExpiresAt = AshKeyStore.trialExpiresAt()
-        trialDaysLeft = daysUntil(trialExpiresAt)
-    }
-
-    fun refreshStatus() {
-        if (busy) return
-        val current = key
-        if (current == null) {
-            if (trialExpiresAt <= 0L) return
+    fun refreshStatus(silent: Boolean = false) {
+        if (refreshing) return
+        refreshing = true
+        if (!silent) {
             busy = true
             message = null
-            scope.launch {
-                when (val result = AshKeyApi.trial(AshTrial.trialId(context))) {
-                    is AshKeyApi.Result.Ok -> {
-                        trialExpiresAt = result.info.expiresAt
-                        trialDaysLeft = daysUntil(result.info.expiresAt)
-                        AshKeyStore.saveTrial(result.info.expiresAt, result.info.status)
-                        message = "Статус обновлён"
-                    }
-
-                    is AshKeyApi.Result.Failure -> message = result.message
-                }
+        }
+        scope.launch {
+            val ok = AshSubscription.refresh(context)
+            key = AshKeyStore.loadKey()
+            expiresAt = AshKeyStore.expiresAt()
+            status = AshKeyStore.status()
+            trialExpiresAt = AshKeyStore.trialExpiresAt()
+            trialDaysLeft = daysUntil(trialExpiresAt)
+            daysLeft = if (expiresAt > 0L) daysUntil(expiresAt) else -1
+            if (!silent) {
+                message = if (ok) "Статус обновлён" else "Не удалось обновить статус"
                 busy = false
             }
-            return
+            refreshing = false
         }
-        busy = true
-        message = null
-        scope.launch {
-            when (val result = AshKeyApi.status(current, AshKeyStore.deviceId())) {
-                is AshKeyApi.Result.Ok -> {
-                    expiresAt = result.info.expiresAt
-                    daysLeft = result.info.daysLeft
-                    status = result.info.status
-                    AshKeyStore.saveMeta(result.info.expiresAt, result.info.status)
-                    message = "Статус обновлён"
-                }
+    }
 
-                is AshKeyApi.Result.Failure -> message = result.message
-            }
-            busy = false
-        }
+    LaunchedEffect(Unit) {
+        key = AshKeyStore.loadKey()
+        expiresAt = AshKeyStore.expiresAt()
+        status = AshKeyStore.status()
+        trialExpiresAt = AshKeyStore.trialExpiresAt()
+        trialDaysLeft = daysUntil(trialExpiresAt)
+        daysLeft = if (expiresAt > 0L) daysUntil(expiresAt) else -1
+        // Автообновление при каждом входе в «Мой ключ».
+        refreshStatus(silent = true)
     }
 
     fun unbind() {
@@ -334,6 +323,11 @@ fun MyKeyScreen(navController: NavController) {
                             key = AshKeyStore.loadKey()
                             expiresAt = AshKeyStore.expiresAt()
                             status = AshKeyStore.status()
+                            trialExpiresAt = AshKeyStore.trialExpiresAt()
+                            trialDaysLeft = daysUntil(trialExpiresAt)
+                            daysLeft = if (expiresAt > 0L) daysUntil(expiresAt) else -1
+                            // Сразу показываем новый срок и тихо уточняем на сервере.
+                            refreshStatus(silent = true)
                         }
                     },
                 )

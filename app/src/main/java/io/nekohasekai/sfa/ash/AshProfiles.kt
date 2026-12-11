@@ -7,15 +7,12 @@ import io.nekohasekai.sfa.constant.Profiles
 import io.nekohasekai.sfa.database.Profile
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.TypedProfile
-import io.nekohasekai.sfa.utils.HTTPClient
-import io.nekohasekai.sfa.utils.SystemHTTP
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Создаёт два профиля LinkPath — «В России» и «За границей» — из токена подписки.
@@ -26,7 +23,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object AshProfiles {
     private const val UPDATE_INTERVAL_MINUTES = 720
-    private const val HTTP_FALLBACK_TIMEOUT_MS = 10_000L
 
     private data class PreparedProfile(
         val name: String,
@@ -90,10 +86,19 @@ object AshProfiles {
         for (name in RULE_FILES) {
             val target = File(dir, name)
             if (target.exists() && target.length() > 0) continue
+            // Правила лежат в APK: первый старт не зависит от сети.
+            if (copyAsset(context, name, target)) continue
             val bytes = fetchBytes("$base/rules/$name") ?: continue
             runCatching { target.writeBytes(bytes) }
         }
     }
+
+    private fun copyAsset(context: Context, name: String, target: File): Boolean =
+        runCatching {
+            context.assets.open("rules/$name").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }.isSuccess
 
     private fun fetchBytes(url: String): ByteArray? = runCatching {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -117,13 +122,7 @@ object AshProfiles {
 
         return modes.map { (mode, name) ->
             val url = "$base/mode/$mode/$token"
-            val content = runCatching {
-                SystemHTTP.getString(url)
-            }.getOrElse {
-                withTimeoutOrNull(HTTP_FALLBACK_TIMEOUT_MS) {
-                    HTTPClient().use { client -> client.getString(url) }
-                } ?: error("upstream timeout")
-            }
+            val content = LinkPathHttp.get("/mode/$mode/$token")
             val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
             val aligned = ProfileEndpoint.realignHost(content, host)
             Libbox.checkConfig(aligned)

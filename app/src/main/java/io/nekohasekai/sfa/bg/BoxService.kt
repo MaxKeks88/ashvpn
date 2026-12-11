@@ -28,6 +28,7 @@ import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.SystemProxyStatus
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.ash.AshSubscription
 import io.nekohasekai.sfa.ash.ProfileEndpoint
 import io.nekohasekai.sfa.compose.MainActivity
 import io.nekohasekai.sfa.constant.Action
@@ -233,6 +234,12 @@ class BoxService(private val service: Service, private val platformInterface: Pl
                 notification.show(lastProfileName, R.string.status_started)
             }
             notification.start()
+
+            // Срок подписки обновляем при каждом включении VPN, чтобы в
+            // «Мой ключ» были актуальные дни без ручного обновления.
+            GlobalScope.launch(Dispatchers.IO) {
+                runCatching { AshSubscription.refresh(service) }
+            }
 
             // Профиль обновляем уже после старта туннеля: медленная сеть или
             // таймауты подписки не должны задерживать подключение VPN.

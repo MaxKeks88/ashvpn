@@ -15,8 +15,9 @@ object AshActivation {
 
     suspend fun activateWithKey(context: Context, key: String): Outcome {
         val deviceId = AshKeyStore.deviceId()
-        return when (val result = AshKeyApi.activate(key, deviceId)) {
-            is AshKeyApi.Result.Failure -> Outcome.Failed(result.message)
+        val device = AshDevice.id(context)
+        return when (val result = AshKeyApi.activate(key, deviceId, device)) {
+            is AshKeyApi.Result.Failure -> Outcome.Failed(result.message, result.code)
             is AshKeyApi.Result.Ok -> {
                 val info = result.info
                 val token = AshProfiles.parseToken(info.subscriptionUrl)
@@ -44,7 +45,7 @@ object AshActivation {
 
     /** Пробный период: сервер выдаёт подписку на устройство (один раз). */
     suspend fun startTrial(context: Context): Outcome {
-        val trialId = AshTrial.trialId(context)
+        val trialId = AshDevice.id(context)
         return when (val result = AshKeyApi.trial(trialId)) {
             is AshKeyApi.Result.Failure -> Outcome.Failed(result.message, result.code)
             is AshKeyApi.Result.Ok -> {
@@ -57,6 +58,35 @@ object AshActivation {
                     is Outcome.Failed -> installed
                     is Outcome.Success -> {
                         AshKeyStore.saveTrial(info.expiresAt, info.status)
+                        Outcome.Success(info.expiresAt, info.daysLeft)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Восстановить подписку устройства после переустановки приложения. */
+    suspend fun restoreDevice(context: Context): Outcome {
+        val device = AshDevice.id(context)
+        return when (val result = AshKeyApi.deviceInfo(device)) {
+            is AshKeyApi.Result.Failure -> Outcome.Failed(result.message, result.code)
+            is AshKeyApi.Result.Ok -> {
+                val info = result.info
+                if (info.status != "active") {
+                    return Outcome.Failed("Подписка неактивна.", "expired")
+                }
+                val token = AshProfiles.parseToken(info.subscriptionUrl)
+                if (token.isNullOrBlank()) {
+                    return Outcome.Failed("Сервер не выдал ссылку подписки.", "empty")
+                }
+                when (val installed = installProfiles(context, token)) {
+                    is Outcome.Failed -> installed
+                    is Outcome.Success -> {
+                        if (info.trial) {
+                            AshKeyStore.saveTrial(info.expiresAt, info.status)
+                        } else {
+                            AshKeyStore.saveMeta(info.expiresAt, info.status)
+                        }
                         Outcome.Success(info.expiresAt, info.daysLeft)
                     }
                 }
