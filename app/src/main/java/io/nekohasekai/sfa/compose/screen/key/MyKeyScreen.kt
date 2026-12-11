@@ -54,7 +54,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private const val SUPPORT_BOT_URL = "https://t.me/ashvpn_support_bot"
+private const val SUPPORT_BOT_URL = "https://t.me/LinkPath_Support_bot"
 
 @Composable
 fun MyKeyScreen(navController: NavController) {

@@ -60,7 +60,7 @@ import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val SUPPORT_BOT_URL = "https://t.me/ashvpn_support_bot"
+private const val SUPPORT_BOT_URL = "https://t.me/LinkPath_Support_bot"
 private const val ACTIVATION_TIMEOUT_MS = 45_000L
 
 /**

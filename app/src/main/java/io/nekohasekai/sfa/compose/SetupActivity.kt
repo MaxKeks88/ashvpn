@@ -170,7 +170,7 @@ class SetupActivity : ComponentActivity() {
     private fun openSupportBot() {
         runCatching {
             startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/ashvpn_support_bot"))
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/LinkPath_Support_bot"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }

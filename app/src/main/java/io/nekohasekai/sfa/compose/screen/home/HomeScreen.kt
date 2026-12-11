@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -17,9 +18,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +46,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +73,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -79,14 +82,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -111,6 +119,9 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+
+// Бот поддержки. После смены username в BotFather заменить на @LinkPath_Support_bot.
+private const val TELEGRAM_SUPPORT_URL = "https://t.me/LinkPath_Support_bot"
 
 private val BgTop: Color
     @Composable get() = LocalAshPalette.current.bgTop
@@ -139,7 +150,6 @@ private val SurfaceVariantTone: Color
 private val TextPrimary: Color
     @Composable get() = LocalAshPalette.current.textPrimary
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     serviceStatus: Status,
@@ -179,6 +189,7 @@ fun HomeScreen(
     var downloadedFile by remember { mutableStateOf<File?>(null) }
     var pendingInstall by remember { mutableStateOf<File?>(null) }
     var showProblemReport by remember { mutableStateOf(false) }
+    var showSupportMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         delay(2_000L)
@@ -523,38 +534,16 @@ fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                Surface(
-                    onClick = { showProblemReport = true },
-                    shape = RoundedCornerShape(50),
-                    color = SurfaceTone,
-                    border = BorderStroke(1.dp, Teal.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = null,
-                            tint = Teal,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Если у вас появились проблемы — сообщите о них. " +
-                                "Поддержка LinkPath всегда на связи: нажмите здесь.",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                        )
-                    }
-                }
-
                 Spacer(Modifier.height(8.dp))
             }
         }
+
+        SupportTicker(
+            onClick = { showSupportMenu = true },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = scaffoldPadding.calculateBottomPadding() + 6.dp),
+        )
     }
 
     if (showProblemReport) {
@@ -562,6 +551,34 @@ fun HomeScreen(
             status = serviceStatus,
             profileName = uiState.selectedProfileName,
             onDismiss = { showProblemReport = false },
+        )
+    }
+
+    if (showSupportMenu) {
+        AlertDialog(
+            onDismissRequest = { showSupportMenu = false },
+            title = { Text("Поддержка LinkPath") },
+            text = { Text("Куда обратиться?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSupportMenu = false
+                        openRelease(TELEGRAM_SUPPORT_URL)
+                    },
+                ) {
+                    Text("Написать в Telegram")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showSupportMenu = false
+                        showProblemReport = true
+                    },
+                ) {
+                    Text("Сообщить о проблеме")
+                }
+            },
         )
     }
 }
@@ -578,6 +595,66 @@ private fun statusLabel(status: Status): String = when (status) {
     Status.Started -> "ПОДКЛЮЧЕНО"
     Status.Stopping -> "ОТКЛЮЧАЕТСЯ"
     else -> "ОТКЛЮЧЕНО"
+}
+
+/**
+ * Бегущая строка во всю ширину: текст входит справа и уходит за левый край.
+ * Без фона и рамки — это не кнопка, но нажатие открывает форму отчёта.
+ */
+@Composable
+private fun SupportTicker(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val text = "Если у вас появились проблемы — сообщите о них. " +
+        "Поддержка LinkPath всегда на связи."
+    val style = TextStyle(fontSize = 12.sp, color = TextMuted)
+    val lineColor = Teal.copy(alpha = 0.35f)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textLayout = remember(text, style, density) {
+        measurer.measure(AnnotatedString(text), style = style)
+    }
+    val textWidthPx = textLayout.size.width.toFloat()
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                drawLine(lineColor, Offset(0f, 0f), Offset(size.width, 0f), stroke)
+                drawLine(
+                    lineColor,
+                    Offset(0f, size.height),
+                    Offset(size.width, size.height),
+                    stroke,
+                )
+            }
+            .clipToBounds()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val transition = rememberInfiniteTransition(label = "supportTicker")
+        val shift = transition.animateFloat(
+            initialValue = containerWidthPx,
+            targetValue = -textWidthPx,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 30_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "supportTickerOffset",
+        )
+        Text(
+            text = text,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .width(with(density) { textWidthPx.toDp() })
+                .graphicsLayer { translationX = shift.value },
+        )
+    }
 }
 
 @Composable
