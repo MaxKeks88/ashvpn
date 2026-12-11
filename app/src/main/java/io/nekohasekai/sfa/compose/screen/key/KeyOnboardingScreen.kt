@@ -108,6 +108,34 @@ fun KeyOnboardingScreen(
         }
     }
 
+    fun applyScannedValue(raw: String) {
+        val value = raw.trim()
+        val key = AshKey.parse(value)
+        when {
+            key != null -> {
+                pendingKey = key
+                pendingLink = null
+                clipboardValue = key
+                manual = false
+                startActivation {
+                    AshActivation.activateWithKey(context, key)
+                }
+            }
+
+            AshKey.isSubscriptionLink(value) -> {
+                pendingKey = null
+                pendingLink = value
+                clipboardValue = value
+                manual = false
+                startActivation {
+                    AshActivation.connectWithLink(context, value)
+                }
+            }
+
+            else -> error = "В QR-коде нет ключа или ссылки-подписки."
+        }
+    }
+
     fun readClipboard() {
         error = null
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -432,37 +460,14 @@ fun KeyOnboardingScreen(
         if (showScanner) {
             QRScanSheet(
                 onDismiss = { showScanner = false },
+                allowPlainText = true,
                 onScanResult = { result ->
                     showScanner = false
                     when (result) {
-                        is QRScanResult.RemoteProfile -> {
-                            val link = result.uri.toString()
-                            val key = AshKey.parse(link)
-                            when {
-                                key != null -> {
-                                    pendingKey = key
-                                    pendingLink = null
-                                    clipboardValue = key
-                                    manual = false
-                                    startActivation {
-                                        AshActivation.activateWithKey(context, key)
-                                    }
-                                }
+                        is QRScanResult.Text -> applyScannedValue(result.value)
 
-                                AshKey.isSubscriptionLink(link) -> {
-                                    pendingKey = null
-                                    pendingLink = link
-                                    clipboardValue = link
-                                    manual = false
-                                    startActivation {
-                                        AshActivation.connectWithLink(context, link)
-                                    }
-                                }
-
-                                else -> error =
-                                    "В QR-коде нет ключа или ссылки-подписки."
-                            }
-                        }
+                        is QRScanResult.RemoteProfile ->
+                            applyScannedValue(result.uri.toString())
 
                         is QRScanResult.QRSData -> error =
                             "Этот QR-код не подходит. Нужен ключ или ссылка-подписка."

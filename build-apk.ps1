@@ -29,9 +29,19 @@ if (Test-NonAscii $projectDir) {
     $needsLink = $true
     if (Test-Path $buildDir) {
         $target = (Get-Item $buildDir -Force).Target
-        if ($target -and ($target -contains $projectDir -or (Resolve-Path $target).Path -eq (Resolve-Path $projectDir).Path)) {
+        $targetPath = if ($target) { @($target)[0] } else { $null }
+        $sameLink = $false
+        if ($targetPath -and (Test-Path $targetPath)) {
+            try {
+                $sameLink = (Resolve-Path $targetPath).Path -eq (Resolve-Path $projectDir).Path
+            } catch {
+                $sameLink = $false
+            }
+        }
+        if ($sameLink) {
             $needsLink = $false
         } else {
+            # Старый/битый джанкшен (например, после переименования папки проекта).
             cmd /c "rmdir `"$buildDir`"" | Out-Null
         }
     }

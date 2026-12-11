@@ -611,6 +611,8 @@ fun ProfilesCard(
                             }
                         }
                     }
+                    // Текстовый режим включается только на экране ключа LinkPath.
+                    is QRScanResult.Text -> Unit
                 }
             },
         )

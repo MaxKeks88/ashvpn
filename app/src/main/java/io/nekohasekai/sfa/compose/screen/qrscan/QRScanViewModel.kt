@@ -28,6 +28,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 sealed class QRScanResult {
     data class RemoteProfile(val uri: Uri) : QRScanResult()
+
+    /** Произвольный текст из QR (короткий ключ LinkPath или ссылка-подписка). */
+    data class Text(val value: String) : QRScanResult()
     data class QRSData(val data: ByteArray) : QRScanResult() {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -62,6 +65,17 @@ class QRScanViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _uiState = MutableStateFlow(QRScanUiState())
     val uiState: StateFlow<QRScanUiState> = _uiState.asStateFlow()
+
+    /**
+     * Разрешить возвращать произвольный текст из QR как [QRScanResult.Text].
+     * Включается только экраном ключа LinkPath; импорт профилей остаётся строгим.
+     */
+    @Volatile
+    private var allowPlainText = false
+
+    fun setPlainTextMode(allowed: Boolean) {
+        allowPlainText = allowed
+    }
 
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var cameraProvider: ProcessCameraProvider? = null
@@ -108,7 +122,8 @@ class QRScanViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun handleScanSuccess(rawValue: String) {
-        Log.d(TAG, "Scanned: ${rawValue.take(100)}...")
+        // Содержимое QR может быть ссылкой-подпиской с токеном: логируем только размер.
+        Log.d(TAG, "Scanned text: length=${rawValue.length}")
         val qrsPayload = extractQRSPayload(rawValue)
         Log.d(TAG, "extractQRSPayload result: ${qrsPayload?.size ?: "null"}")
         if (qrsPayload != null) {
@@ -382,6 +397,10 @@ class QRScanViewModel(application: Application) : AndroidViewModel(application) 
         try {
             val uri = Uri.parse(value)
             if (uri.scheme != "sing-box" || uri.host != "import-remote-profile") {
+                if (allowPlainText && value.isNotBlank()) {
+                    _uiState.update { it.copy(result = QRScanResult.Text(value)) }
+                    return true
+                }
                 _uiState.update {
                     it.copy(errorMessage = getApplication<Application>().getString(R.string.error_invalid_remote_profile_uri))
                 }

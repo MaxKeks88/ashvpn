@@ -61,11 +61,20 @@ import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QRScanSheet(onDismiss: () -> Unit, onScanResult: (QRScanResult) -> Unit, viewModel: QRScanViewModel = viewModel()) {
+fun QRScanSheet(
+    onDismiss: () -> Unit,
+    onScanResult: (QRScanResult) -> Unit,
+    allowPlainText: Boolean = false,
+    viewModel: QRScanViewModel = viewModel(),
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(allowPlainText) {
+        viewModel.setPlainTextMode(allowPlainText)
+    }
 
     var hasPermission by remember {
         mutableStateOf(
