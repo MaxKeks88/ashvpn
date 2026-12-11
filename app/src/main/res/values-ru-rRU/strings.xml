@@ -406,6 +406,8 @@
     <string name="profile_add_scan_use_front_camera">Фронтальная камера</string>
     <string name="profile_add_scan_use_vendor_analyzer">Анализатор MLKit</string>
     <string name="profile_add_scan_enable_torch">Фонарик</string>
+    <string name="profile_add_scan_from_gallery">Из галереи</string>
+    <string name="qr_image_not_found">На картинке не найден QR-код. Попробуйте фото почётче.</string>
     <string name="message_scanning">Сканирование…</string>
     <string name="message_scan_app_no_apps_found">Совпадающих приложений не найдено</string>
     <string name="message_scan_app_found">Найдены следующие приложения. Выберите нужное действие.</string>

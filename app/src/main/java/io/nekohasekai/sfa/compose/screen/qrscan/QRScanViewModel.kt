@@ -266,6 +266,34 @@ class QRScanViewModel(application: Application) : AndroidViewModel(application) 
         imageAnalysis?.setAnalyzer(analysisExecutor, imageAnalyzer!!)
     }
 
+    /**
+     * Распознать QR-код с картинки из галереи (сохранённый QR из бота,
+     * скриншот, фото чужого экрана). Камера при этом не нужна.
+     */
+    fun decodeImage(uri: Uri) {
+        _uiState.update { it.copy(isLoading = true) }
+        analysisExecutor.execute {
+            val text = try {
+                ImageQrDecoder.decode(getApplication(), uri)
+            } catch (e: Exception) {
+                Log.w(TAG, "Image QR decode failed: ${e.javaClass.simpleName}")
+                null
+            }
+            if (text.isNullOrBlank()) {
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = getApplication<Application>()
+                            .getString(R.string.qr_image_not_found),
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(isLoading = false) }
+                handleScanSuccess(text)
+            }
+        }
+    }
+
     fun clearResult() {
         resetQRSState()
         _uiState.update { it.copy(result = null, cropArea = null) }

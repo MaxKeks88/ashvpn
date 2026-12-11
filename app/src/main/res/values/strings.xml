@@ -401,6 +401,8 @@
     <string name="profile_add_scan_use_front_camera">Front camera</string>
     <string name="profile_add_scan_use_vendor_analyzer">MLKit analyzer</string>
     <string name="profile_add_scan_enable_torch">Torch</string>
+    <string name="profile_add_scan_from_gallery">From gallery</string>
+    <string name="qr_image_not_found">No QR code found in this image. Try a clearer picture.</string>
     <string name="message_scanning">Scanning…</string>
     <string name="message_scan_app_no_apps_found">No matching apps found</string>
     <string name="message_scan_app_found">Found the following apps, please choose the action you want.</string>

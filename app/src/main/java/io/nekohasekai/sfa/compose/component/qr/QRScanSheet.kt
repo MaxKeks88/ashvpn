@@ -109,6 +109,14 @@ fun QRScanSheet(
 
     var showMenu by remember { mutableStateOf(false) }
 
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.decodeImage(uri)
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -249,6 +257,15 @@ fun QRScanSheet(
                         }
                     }
                 }
+            }
+
+            TextButton(
+                onClick = { pickImageLauncher.launch("image/*") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.profile_add_scan_from_gallery))
             }
         }
     }
