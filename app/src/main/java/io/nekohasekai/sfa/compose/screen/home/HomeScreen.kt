@@ -40,6 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -104,6 +106,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.nekohasekai.sfa.BuildConfig
+import io.nekohasekai.sfa.ash.AshSubscriptionReminder
 import io.nekohasekai.sfa.compose.screen.dashboard.DashboardViewModel
 import io.nekohasekai.sfa.compose.theme.LocalAshPalette
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
@@ -114,13 +117,16 @@ import io.nekohasekai.sfa.database.Settings as AppSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-// Бот поддержки. После смены username в BotFather заменить на @LinkPath_Support_bot.
+// Р‘РѕС‚ РїРѕРґРґРµСЂР¶РєРё. РџРѕСЃР»Рµ СЃРјРµРЅС‹ username РІ BotFather Р·Р°РјРµРЅРёС‚СЊ РЅР° @LinkPath_Support_bot.
 private const val TELEGRAM_SUPPORT_URL = "https://t.me/LinkPath_Support_bot"
 
 private val BgTop: Color
@@ -190,6 +196,21 @@ fun HomeScreen(
     var pendingInstall by remember { mutableStateOf<File?>(null) }
     var showProblemReport by remember { mutableStateOf(false) }
     var showSupportMenu by remember { mutableStateOf(false) }
+    var showExpiredDialog by remember { mutableStateOf(false) }
+    var subscription by remember { mutableStateOf<AshSubscriptionReminder.State?>(null) }
+
+    val refreshSubscription: () -> Unit = {
+        val state = AshSubscriptionReminder.current()
+        subscription = state
+        if (state != null && state.expired && AshSubscriptionReminder.shouldShowExpiredDialog()) {
+            AshSubscriptionReminder.markExpiredDialogShown()
+            showExpiredDialog = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshSubscription()
+    }
 
     LaunchedEffect(Unit) {
         delay(2_000L)
@@ -215,7 +236,7 @@ fun HomeScreen(
     val launchInstaller: (File) -> Boolean = { file ->
         val ok = AshUpdater.launchInstaller(context, file)
         if (!ok) {
-            Toast.makeText(context, "Не удалось открыть установщик", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ СѓСЃС‚Р°РЅРѕРІС‰РёРє", Toast.LENGTH_LONG).show()
         }
         ok
     }
@@ -227,27 +248,28 @@ fun HomeScreen(
             pendingInstall = file
             Toast.makeText(
                 context,
-                "Разрешите установку приложений для LinkPath",
+                "Р Р°Р·СЂРµС€РёС‚Рµ СѓСЃС‚Р°РЅРѕРІРєСѓ РїСЂРёР»РѕР¶РµРЅРёР№ РґР»СЏ LinkPath",
                 Toast.LENGTH_LONG,
             ).show()
             if (!AshUpdater.openInstallPermission(context)) {
                 pendingInstall = null
                 Toast.makeText(
                     context,
-                    "Откройте настройки → Установка неизвестных приложений",
+                    "РћС‚РєСЂРѕР№С‚Рµ РЅР°СЃС‚СЂРѕР№РєРё в†’ РЈСЃС‚Р°РЅРѕРІРєР° РЅРµРёР·РІРµСЃС‚РЅС‹С… РїСЂРёР»РѕР¶РµРЅРёР№",
                     Toast.LENGTH_LONG,
                 ).show()
             }
         }
     }
 
-    // Если пользователь ушёл выдавать разрешение на установку, после возврата
-    // автоматически открываем установщик, чтобы не нажимать «Обновить» ещё раз.
+    // Р•СЃР»Рё РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓС€С‘Р» РІС‹РґР°РІР°С‚СЊ СЂР°Р·СЂРµС€РµРЅРёРµ РЅР° СѓСЃС‚Р°РЅРѕРІРєСѓ, РїРѕСЃР»Рµ РІРѕР·РІСЂР°С‚Р°
+    // Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё РѕС‚РєСЂС‹РІР°РµРј СѓСЃС‚Р°РЅРѕРІС‰РёРє, С‡С‚РѕР±С‹ РЅРµ РЅР°Р¶РёРјР°С‚СЊ В«РћР±РЅРѕРІРёС‚СЊВ» РµС‰С‘ СЂР°Р·.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
+                    refreshSubscription()
                     val pending = pendingInstall
                     if (pending != null &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -280,9 +302,9 @@ fun HomeScreen(
                 }
                 val message =
                     when {
-                        result.isFailure -> "Не удалось проверить обновления"
-                        available != null -> "Доступно обновление"
-                        else -> "У вас последняя версия"
+                        result.isFailure -> "РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕРІРµСЂРёС‚СЊ РѕР±РЅРѕРІР»РµРЅРёСЏ"
+                        available != null -> "Р”РѕСЃС‚СѓРїРЅРѕ РѕР±РЅРѕРІР»РµРЅРёРµ"
+                        else -> "РЈ РІР°СЃ РїРѕСЃР»РµРґРЅСЏСЏ РІРµСЂСЃРёСЏ"
                     }
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
@@ -310,8 +332,8 @@ fun HomeScreen(
                             }
                         downloadedFile = file
                         downloadingUpdate = false
-                        // Даём интерфейсу скрыть прогресс и только потом
-                        // открываем системный установщик.
+                        // Р”Р°С‘Рј РёРЅС‚РµСЂС„РµР№СЃСѓ СЃРєСЂС‹С‚СЊ РїСЂРѕРіСЂРµСЃСЃ Рё С‚РѕР»СЊРєРѕ РїРѕС‚РѕРј
+                        // РѕС‚РєСЂС‹РІР°РµРј СЃРёСЃС‚РµРјРЅС‹Р№ СѓСЃС‚Р°РЅРѕРІС‰РёРє.
                         delay(350)
                         installApk(file)
                     } catch (e: Exception) {
@@ -319,7 +341,7 @@ fun HomeScreen(
                         downloadedFile = null
                         Toast.makeText(
                             context,
-                            "Не удалось скачать обновление, откроем страницу загрузки",
+                            "РќРµ СѓРґР°Р»РѕСЃСЊ СЃРєР°С‡Р°С‚СЊ РѕР±РЅРѕРІР»РµРЅРёРµ, РѕС‚РєСЂРѕРµРј СЃС‚СЂР°РЅРёС†Сѓ Р·Р°РіСЂСѓР·РєРё",
                             Toast.LENGTH_LONG,
                         ).show()
                         if (available.releaseUrl.isNotBlank()) {
@@ -399,7 +421,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Обновить",
+                                text = "РћР±РЅРѕРІРёС‚СЊ",
                                 color = Gold.copy(alpha = blinkAlpha),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -411,7 +433,7 @@ fun HomeScreen(
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Настройки",
+                        contentDescription = "РќР°СЃС‚СЂРѕР№РєРё",
                         tint = TextMuted,
                     )
                 }
@@ -469,12 +491,56 @@ fun HomeScreen(
                                 )
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = "Доступно обновление",
+                                    text = "Р”РѕСЃС‚СѓРїРЅРѕ РѕР±РЅРѕРІР»РµРЅРёРµ",
                                     color = Gold,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
                             }
+                        }
+                    }
+                }
+
+                val subscriptionBanner = subscription
+                if (subscriptionBanner != null &&
+                    (subscriptionBanner.expired || subscriptionBanner.expiringSoon)
+                ) {
+                    val expired = subscriptionBanner.expired
+                    val accent = if (expired) RedGlow else AmberGlow
+                    Surface(
+                        onClick = { openRelease(TELEGRAM_SUPPORT_URL) },
+                        shape = RoundedCornerShape(50),
+                        color = SurfaceVariantTone,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector =
+                                if (expired) {
+                                    Icons.Outlined.ErrorOutline
+                                } else {
+                                    Icons.Outlined.HourglassBottom
+                                },
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text =
+                                if (expired) {
+                                    "РџРѕРґРїРёСЃРєР° Р·Р°РєРѕРЅС‡РёР»Р°СЃСЊ вЂ” РїСЂРѕРґР»РёС‚СЊ"
+                                } else {
+                                    "РџРѕРґРїРёСЃРєР° Р·Р°РєРѕРЅС‡РёС‚СЃСЏ С‡РµСЂРµР· ${subscriptionBanner.daysLeft} РґРЅ. вЂ” РїСЂРѕРґР»РёС‚СЊ"
+                                },
+                                color = accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
                         }
                     }
                 }
@@ -501,7 +567,7 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Скачивание обновления ${((downloadProgress ?: 0f) * 100).toInt()}%",
+                        text = "РЎРєР°С‡РёРІР°РЅРёРµ РѕР±РЅРѕРІР»РµРЅРёСЏ ${((downloadProgress ?: 0f) * 100).toInt()}%",
                         color = TextMuted,
                         fontSize = 11.sp,
                     )
@@ -531,8 +597,8 @@ fun HomeScreen(
     if (showSupportMenu) {
         AlertDialog(
             onDismissRequest = { showSupportMenu = false },
-            title = { Text("Поддержка LinkPath") },
-            text = { Text("Куда обратиться?") },
+            title = { Text("РџРѕРґРґРµСЂР¶РєР° LinkPath") },
+            text = { Text("РљСѓРґР° РѕР±СЂР°С‚РёС‚СЊСЃСЏ?") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -540,7 +606,7 @@ fun HomeScreen(
                         openRelease(TELEGRAM_SUPPORT_URL)
                     },
                 ) {
-                    Text("Написать в Telegram")
+                    Text("РќР°РїРёСЃР°С‚СЊ РІ Telegram")
                 }
             },
             dismissButton = {
@@ -550,7 +616,37 @@ fun HomeScreen(
                         showProblemReport = true
                     },
                 ) {
-                    Text("Сообщить о проблеме")
+                    Text("РЎРѕРѕР±С‰РёС‚СЊ Рѕ РїСЂРѕР±Р»РµРјРµ")
+                }
+            },
+        )
+    }
+
+    val expiredSubscription = subscription
+    if (showExpiredDialog && expiredSubscription != null && expiredSubscription.expired) {
+        AlertDialog(
+            onDismissRequest = { showExpiredDialog = false },
+            title = { Text("РџРѕРґРїРёСЃРєР° Р·Р°РєРѕРЅС‡РёР»Р°СЃСЊ") },
+            text = {
+                Text(
+                    "РЎСЂРѕРє РґРµР№СЃС‚РІРёСЏ РёСЃС‚С‘Рє ${formatExpiryDate(expiredSubscription.expiresAt)}.\n\n" +
+                        "РџСЂРѕРґР»РёС‚Рµ РїРѕРґРїРёСЃРєСѓ РІ Р±РѕС‚Рµ вЂ” РЅРѕРІС‹Р№ РєР»СЋС‡ Рё QR-РєРѕРґ РїСЂРёРґСѓС‚ РІ С‡Р°С‚. " +
+                        "РџРѕСЃР»Рµ РїСЂРѕРґР»РµРЅРёСЏ РѕС‚РєСЂРѕР№С‚Рµ В«РњРѕР№ РєР»СЋС‡В» Рё РѕР±РЅРѕРІРёС‚Рµ СЃС‚Р°С‚СѓСЃ.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExpiredDialog = false
+                        openRelease(TELEGRAM_SUPPORT_URL)
+                    },
+                ) {
+                    Text("РџСЂРѕРґР»РёС‚СЊ РІ Р±РѕС‚Рµ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExpiredDialog = false }) {
+                    Text("РџРѕР·Р¶Рµ")
                 }
             },
         )
@@ -565,23 +661,23 @@ private fun statusColor(status: Status): Color = when (status) {
 }
 
 private fun statusLabel(status: Status): String = when (status) {
-    Status.Starting -> "ПОДКЛЮЧАЕТСЯ"
-    Status.Started -> "ПОДКЛЮЧЕНО"
-    Status.Stopping -> "ОТКЛЮЧАЕТСЯ"
-    else -> "ОТКЛЮЧЕНО"
+    Status.Starting -> "РџРћР”РљР›Р®Р§РђР•РўРЎРЇ"
+    Status.Started -> "РџРћР”РљР›Р®Р§Р•РќРћ"
+    Status.Stopping -> "РћРўРљР›Р®Р§РђР•РўРЎРЇ"
+    else -> "РћРўРљР›Р®Р§Р•РќРћ"
 }
 
 /**
- * Бегущая строка во всю ширину: текст входит справа и уходит за левый край.
- * Без фона и рамки — это не кнопка, но нажатие открывает форму отчёта.
+ * Р‘РµРіСѓС‰Р°СЏ СЃС‚СЂРѕРєР° РІРѕ РІСЃСЋ С€РёСЂРёРЅСѓ: С‚РµРєСЃС‚ РІС…РѕРґРёС‚ СЃРїСЂР°РІР° Рё СѓС…РѕРґРёС‚ Р·Р° Р»РµРІС‹Р№ РєСЂР°Р№.
+ * Р‘РµР· С„РѕРЅР° Рё СЂР°РјРєРё вЂ” СЌС‚Рѕ РЅРµ РєРЅРѕРїРєР°, РЅРѕ РЅР°Р¶Р°С‚РёРµ РѕС‚РєСЂС‹РІР°РµС‚ С„РѕСЂРјСѓ РѕС‚С‡С‘С‚Р°.
  */
 @Composable
 private fun SupportTicker(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val text = "Если у вас появились проблемы — сообщите о них. " +
-        "Поддержка LinkPath всегда на связи."
+    val text = "Р•СЃР»Рё Сѓ РІР°СЃ РїРѕСЏРІРёР»РёСЃСЊ РїСЂРѕР±Р»РµРјС‹ вЂ” СЃРѕРѕР±С‰РёС‚Рµ Рѕ РЅРёС…. " +
+        "РџРѕРґРґРµСЂР¶РєР° LinkPath РІСЃРµРіРґР° РЅР° СЃРІСЏР·Рё."
     val style = TextStyle(fontSize = 12.sp, color = TextMuted)
     val lineColor = Teal.copy(alpha = 0.35f)
     val measurer = rememberTextMeasurer()
@@ -701,15 +797,15 @@ private fun ModeButton(
 ) {
     val title =
         when {
-            !ready -> "Режим не выбран"
-            selectedIsRu -> "Включён режим «В России»"
-            else -> "Включён режим «За границей»"
+            !ready -> "Р РµР¶РёРј РЅРµ РІС‹Р±СЂР°РЅ"
+            selectedIsRu -> "Р’РєР»СЋС‡С‘РЅ СЂРµР¶РёРј В«Р’ Р РѕСЃСЃРёРёВ»"
+            else -> "Р’РєР»СЋС‡С‘РЅ СЂРµР¶РёРј В«Р—Р° РіСЂР°РЅРёС†РµР№В»"
         }
     val subtitle =
         when {
-            !ready -> "Профили не настроены. Откройте настройки."
-            selectedIsRu -> "Вы за границей? Переключите режим"
-            else -> "Вы сейчас в России? Включите этот режим"
+            !ready -> "РџСЂРѕС„РёР»Рё РЅРµ РЅР°СЃС‚СЂРѕРµРЅС‹. РћС‚РєСЂРѕР№С‚Рµ РЅР°СЃС‚СЂРѕР№РєРё."
+            selectedIsRu -> "Р’С‹ Р·Р° РіСЂР°РЅРёС†РµР№? РџРµСЂРµРєР»СЋС‡РёС‚Рµ СЂРµР¶РёРј"
+            else -> "Р’С‹ СЃРµР№С‡Р°СЃ РІ Р РѕСЃСЃРёРё? Р’РєР»СЋС‡РёС‚Рµ СЌС‚РѕС‚ СЂРµР¶РёРј"
         }
     val borderColor = if (selectedIsRu) Gold.copy(alpha = 0.55f) else Cyan.copy(alpha = 0.5f)
 
@@ -921,7 +1017,7 @@ private fun Emblem(
             )
         }
 
-        // Core halo — state color spills outside the button, 2x larger
+        // Core halo вЂ” state color spills outside the button, 2x larger
         val coreRadius = base * 0.4f
         drawCircle(
             brush =
@@ -946,7 +1042,7 @@ private fun Emblem(
             center = center,
         )
 
-        // State sphere — fills the whole button so on/off is clearly visible
+        // State sphere вЂ” fills the whole button so on/off is clearly visible
         drawCircle(
             brush =
             Brush.radialGradient(
@@ -1198,3 +1294,8 @@ private fun rememberAnimationClock(speed: () -> Float): State<Float> {
     }
     return state
 }
+
+/** Р”Р°С‚Р° РѕРєРѕРЅС‡Р°РЅРёСЏ РїРѕРґРїРёСЃРєРё РґР»СЏ РЅР°РїРѕРјРёРЅР°РЅРёР№. */
+private fun formatExpiryDate(timestampSeconds: Long): String =
+    SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(timestampSeconds * 1000))
+
