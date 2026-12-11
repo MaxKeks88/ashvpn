@@ -8,7 +8,15 @@ import android.content.Context
  */
 object AshActivation {
     sealed interface Outcome {
-        data class Success(val expiresAt: Long, val daysLeft: Int) : Outcome
+        /**
+         * @param activatedKey true, если ключ реально активирован (дни добавлены).
+         *   Для ссылки-подписки false: она только ставит профили.
+         */
+        data class Success(
+            val expiresAt: Long,
+            val daysLeft: Int,
+            val activatedKey: Boolean = false,
+        ) : Outcome
 
         data class Failed(val message: String, val code: String = "") : Outcome
     }
@@ -29,7 +37,7 @@ object AshActivation {
                     is Outcome.Success -> {
                         AshKeyStore.saveKey(key)
                         AshKeyStore.saveMeta(info.expiresAt, info.status)
-                        Outcome.Success(info.expiresAt, info.daysLeft)
+                        Outcome.Success(info.expiresAt, info.daysLeft, activatedKey = true)
                     }
                 }
             }

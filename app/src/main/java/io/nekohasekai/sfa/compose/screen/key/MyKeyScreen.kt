@@ -330,6 +330,16 @@ fun MyKeyScreen(navController: NavController) {
                             refreshStatus(silent = true)
                         }
                     },
+                    onLinked = {
+                        showKeyDialog = false
+                        message = "Подписка подключена. Срок не изменился — " +
+                            "для продления отсканируйте QR с ключом (бот присылает его с ключом)."
+                        scope.launch {
+                            status = AshKeyStore.status()
+                            daysLeft = if (expiresAt > 0L) daysUntil(expiresAt) else -1
+                            refreshStatus(silent = true)
+                        }
+                    },
                 )
             }
         }

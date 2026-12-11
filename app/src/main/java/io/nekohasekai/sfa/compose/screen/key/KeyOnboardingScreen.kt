@@ -70,6 +70,8 @@ private const val ACTIVATION_TIMEOUT_MS = 45_000L
 fun KeyOnboardingScreen(
     onActivated: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Вызывается, если подставили ссылку-подписку: профили есть, дни не добавлены. */
+    onLinked: (() -> Unit)? = null,
 ) {
     val palette = LocalAshPalette.current
     val context = LocalContext.current
@@ -96,7 +98,9 @@ fun KeyOnboardingScreen(
                         "Сервер не отвечает. Проверьте интернет и повторите.",
                     )
                 when (outcome) {
-                    is AshActivation.Outcome.Success -> onActivated()
+                    is AshActivation.Outcome.Success ->
+                        if (outcome.activatedKey) onActivated() else (onLinked ?: onActivated)()
+
                     is AshActivation.Outcome.Failed -> error = outcome.message
                 }
             } catch (e: Throwable) {
