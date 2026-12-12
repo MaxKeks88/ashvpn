@@ -73,6 +73,25 @@ fun MyKeyScreen(navController: NavController) {
     var message by remember { mutableStateOf<String?>(null) }
     var confirmUnbind by remember { mutableStateOf(false) }
     var showKeyDialog by remember { mutableStateOf(false) }
+    var bonusUrl by remember { mutableStateOf("") }
+    var bonusDays by remember { mutableIntStateOf(0) }
+
+    fun refreshBonus() {
+        scope.launch {
+            val device = io.nekohasekai.sfa.ash.AshDevice.id(context)
+            when (val result = AshKeyApi.deviceInfo(device)) {
+                is AshKeyApi.Result.Ok -> {
+                    bonusUrl = result.info.bonusUrl
+                    bonusDays = result.info.bonusDays
+                }
+
+                is AshKeyApi.Result.Failure -> {
+                    bonusUrl = ""
+                    bonusDays = 0
+                }
+            }
+        }
+    }
 
     fun refreshStatus(silent: Boolean = false) {
         if (refreshing) return
@@ -89,6 +108,7 @@ fun MyKeyScreen(navController: NavController) {
             trialExpiresAt = AshKeyStore.trialExpiresAt()
             trialDaysLeft = daysUntil(trialExpiresAt)
             daysLeft = if (expiresAt > 0L) daysUntil(expiresAt) else -1
+            refreshBonus()
             if (!silent) {
                 message = if (ok) "Статус обновлён" else "Не удалось обновить статус"
                 busy = false
@@ -104,6 +124,7 @@ fun MyKeyScreen(navController: NavController) {
         trialExpiresAt = AshKeyStore.trialExpiresAt()
         trialDaysLeft = daysUntil(trialExpiresAt)
         daysLeft = if (expiresAt > 0L) daysUntil(expiresAt) else -1
+        refreshBonus()
         // Автообновление при каждом входе в «Мой ключ».
         refreshStatus(silent = true)
     }
@@ -200,6 +221,44 @@ fun MyKeyScreen(navController: NavController) {
                 message?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(text = it, color = palette.gold, fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (bonusUrl.isNotBlank()) {
+            SettingsCard {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = "🎁 +$bonusDays дней бесплатно",
+                        color = palette.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Подпишитесь на наш канал в Telegram и получите ещё " +
+                            "$bonusDays дней. Бонус — один раз на устройство.",
+                        color = palette.textMuted,
+                        fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(bonusUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentContainer,
+                            contentColor = palette.onAccentContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                    ) {
+                        Text("Получить $bonusDays дней")
+                    }
                 }
             }
         }

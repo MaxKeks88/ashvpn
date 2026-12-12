@@ -16,6 +16,9 @@ object AshKeyApi {
         val usedTraffic: Long,
         val trial: Boolean = false,
         val addedDays: Int = 0,
+        val bonusAvailable: Boolean = false,
+        val bonusDays: Int = 0,
+        val bonusUrl: String = "",
     )
 
     /** Настройки пробного периода с сервера. */
@@ -94,6 +97,9 @@ object AshKeyApi {
                     usedTraffic = json.optLong("used_traffic", 0L),
                     trial = json.optBoolean("trial", false),
                     addedDays = json.optInt("added_days", 0),
+                    bonusAvailable = json.optBoolean("bonus_available", false),
+                    bonusDays = json.optInt("bonus_days", 0),
+                    bonusUrl = json.optString("bonus_url", ""),
                 ),
             )
         }
