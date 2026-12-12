@@ -72,6 +72,7 @@ object AshProfiles {
         "geosite-ru.srs",
         "geoip-ru.srs",
         "geosite-private.srs",
+        "adblock.srs",
     )
 
     /**
@@ -79,7 +80,7 @@ object AshProfiles {
      * не работает, поэтому скачивание «на старте» зависает. Забираем файлы
      * заранее, при активации ключа.
      */
-    private fun ensureRuleSets(context: Context) {
+    fun ensureRuleSets(context: Context) {
         val root = context.getExternalFilesDir(null) ?: context.filesDir
         val dir = File(root, "rules").apply { mkdirs() }
         val base = BuildConfig.SUB_BASE.trimEnd('/')
@@ -121,8 +122,11 @@ object AshProfiles {
         val modes = listOf("world" to Profiles.WORLD, "ru" to Profiles.RU)
 
         return modes.map { (mode, name) ->
-            val url = "$base/mode/$mode/$token"
-            val content = LinkPathHttp.get("/mode/$mode/$token")
+            // adblock=1 просим только новые клиенты: старые APK не знают
+            // про rules/adblock.srs и с ним не запустятся.
+            val query = "?adblock=1"
+            val url = "$base/mode/$mode/$token$query"
+            val content = LinkPathHttp.get("/mode/$mode/$token$query")
             val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
             val aligned = ProfileEndpoint.realignHost(content, host)
             Libbox.checkConfig(aligned)

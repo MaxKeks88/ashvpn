@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.content.getSystemService
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.SetupOptions
+import io.nekohasekai.sfa.ash.AshProfiles
 import io.nekohasekai.sfa.bg.AppChangeReceiver
 import io.nekohasekai.sfa.bg.CrashReportManager
 import io.nekohasekai.sfa.bg.OOMReportManager
@@ -61,6 +62,14 @@ class Application : Application() {
         filesDir.mkdirs()
         cacheDir.mkdirs()
         installWorkingDir()
+
+        // Правила (включая adblock.srs) должны лежать на месте до старта
+        // туннеля: профили из /mode/* ссылаются на локальные файлы.
+        runCatching {
+            AshProfiles.ensureRuleSets(this)
+        }.onFailure {
+            Log.w("Application", "ensure rule sets: ${it.message}")
+        }
 
         @Suppress("OPT_IN_USAGE")
         GlobalScope.launch(Dispatchers.IO) {

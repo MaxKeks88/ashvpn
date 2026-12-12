@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
 import io.nekohasekai.sfa.BuildConfig
+import io.nekohasekai.sfa.ash.LinkPathHttp
 import io.nekohasekai.sfa.ash.ProfileEndpoint
 import io.nekohasekai.sfa.database.ProfileManager
 import io.nekohasekai.sfa.database.Settings
@@ -89,6 +90,38 @@ class UpdateProfileWork {
         }
 
         /**
+         * Путь для надёжного клиента LinkPathHttp, если URL ведёт на наш
+         * /mode/… На мобильных сетях linkpath.ru через Cloudflare часто
+         * не открывается, а РФ-мост работает.
+         */
+        private fun ashPath(url: String): String? {
+            val uri = android.net.Uri.parse(url)
+            val path = uri.encodedPath ?: return null
+            if (!path.startsWith("/mode/")) return null
+            val query = uri.encodedQuery
+            return if (query.isNullOrEmpty()) path else "$path?$query"
+        }
+
+        private suspend fun fetchProfile(url: String): String {
+            val ash = ashPath(url)
+            if (ash != null) {
+                return runCatching {
+                    withTimeoutOrNull(20_000) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            LinkPathHttp.get(ash)
+                        }
+                    } ?: throw java.io.IOException("timeout")
+                }.getOrElse {
+                    Log.w(TAG, "ash fetch failed: ${it.javaClass.simpleName}")
+                    SystemHTTP.getString(url)
+                }
+            }
+            return runCatching { SystemHTTP.getString(url) }.getOrElse {
+                HTTPClient().use { client -> client.getString(url) }
+            }
+        }
+
+        /**
          * Перед запуском службы: миграция адресов и загрузка профиля только через
          * SystemHTTP. libbox-клиент не используем — на мобильной сети он может
          * зависнуть на неограниченный таймаут, и служба не стартует.
@@ -100,9 +133,9 @@ class UpdateProfileWork {
             val url = profile.typed.remoteURL
             if (url.isBlank()) return
             val content = runCatching {
-                withTimeoutOrNull(12_000) {
+                withTimeoutOrNull(22_000) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        SystemHTTP.getString(url)
+                        fetchProfile(url)
                     }
                 }
             }.onFailure {
@@ -134,7 +167,13 @@ class UpdateProfileWork {
                 val oldUrl = profile.typed.remoteURL
                 val path = oldUrl.substringAfter("/mode/", "")
                 if (path.isEmpty()) continue
-                val newUrl = "$base/mode/$path"
+                var newUrl = "$base/mode/$path"
+                // 1.18.64: блок-лист рекламы появился в новых APK. Старые
+                // профили получают параметр при обновлении приложения,
+                // иначе конфиг ссылается на отсутствующий rules/adblock.srs.
+                if (!newUrl.contains("adblock=")) {
+                    newUrl += if (newUrl.contains('?')) "&adblock=1" else "?adblock=1"
+                }
                 if (newUrl != oldUrl) {
                     profile.typed.remoteURL = newUrl
                     ProfileManager.update(profile)
@@ -167,11 +206,7 @@ class UpdateProfileWork {
                 }
                 try {
                     val url = profile.typed.remoteURL
-                    val content = runCatching {
-                        SystemHTTP.getString(url)
-                    }.getOrElse {
-                        HTTPClient().use { client -> client.getString(url) }
-                    }
+                    val content = fetchProfile(url)
                     val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
                     val prepared = ProfileEndpoint.pinServerAddress(
                         ProfileEndpoint.realignHost(content, host),
